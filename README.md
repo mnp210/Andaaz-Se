@@ -1,18 +1,110 @@
 # Andaaz Se
 
-**Preserving Indian family recipes spoken and shown *"andaaz se"* — by feel, by eye, by memory.**
+**Andaaz Se — Every family recipe has an andaaz. Let's preserve it.**
 
-Andaaz Se turns a cooking video into a grounded, evidence-backed recipe card. It keeps the cook's
-own words, timestamps every step against the original recording, and never invents quantities that
-were never measured.
+[![AWS Winter Hacks 2026](https://img.shields.io/badge/AWS%20Winter%20Hacks-2026-FF9900)](#aws-winter-hacks-2026)
+[![Backend tests](https://img.shields.io/badge/backend%20tests-145%20passed-brightgreen)](#testing)
+[![Frontend tests](https://img.shields.io/badge/frontend%20tests-99%20passed-brightgreen)](#testing)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](#requirements)
+[![Next.js](https://img.shields.io/badge/Next.js-16.5.3-black)](Frontend/package.json)
+
+Andaaz Se is our project for **AWS Winter Hacks 2026**. It turns a cooking video into a grounded,
+evidence-backed recipe card. It keeps the cook's own words, timestamps every step against the
+original recording, and never invents quantities that were never measured. The app runs
+local-first today. Its AWS integration path is built around Amazon S3, Amazon Transcribe, Amazon
+Bedrock and the Strands Agents SDK.
 
 ---
 
 ## Project Demo
 
-[![Andaaz Se demo video thumbnail](https://i.ytimg.com/vi/Vl9sYHAJHTU/hqdefault.jpg)](https://youtu.be/Vl9sYHAJHTU)
+[![Andaaz Se — AWS Winter Hacks 2026 project demo thumbnail](https://i.ytimg.com/vi/Vl9sYHAJHTU/hqdefault.jpg)](https://youtu.be/Vl9sYHAJHTU)
 
-**[Watch the Andaaz Se Demo on YouTube](https://youtu.be/Vl9sYHAJHTU)**
+**[Watch the Andaaz Se — AWS Winter Hacks 2026 Project Demo](https://youtu.be/Vl9sYHAJHTU)**
+
+The official AWS Winter Hacks 2026 demo shows the Andaaz Se local-first implementation:
+
+- Upload a family cooking video.
+- Extract cooking instructions from the recording.
+- Organise the result into ingredients and step-by-step instructions.
+- Connect spoken instructions with visual cooking context from the recording.
+- Preserve uncertainty instead of inventing measurements.
+
+The video also presents the AWS integration architecture that is being prepared. It is **not** a
+live AWS deployment.
+
+---
+
+## Contents
+
+- [Project Demo](#project-demo)
+- [AWS Winter Hacks 2026](#aws-winter-hacks-2026)
+- [The problem](#the-problem)
+- [What it does](#what-it-does)
+- [Screenshots](#screenshots)
+- [Architecture (local-first)](#architecture-local-first)
+- [Local AI architecture](#local-ai-architecture)
+- [AWS architecture and integration status](#aws-architecture-and-integration-status)
+- [Technology stack](#technology-stack)
+- [Project directory structure](#project-directory-structure)
+- [Requirements](#requirements)
+- [Setup](#setup)
+- [Ollama installation and model configuration](#ollama-installation-and-model-configuration)
+- [Environment variables](#environment-variables)
+- [API endpoints](#api-endpoints)
+- [Testing](#testing)
+- [Current limitations](#current-limitations)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [Project context](#project-context)
+
+---
+
+## AWS Winter Hacks 2026
+
+Andaaz Se is our submission for **AWS Winter Hacks 2026**.
+
+**The problem.** Indian family cooking is mostly not written down. It lives in memory and in
+spoken phrases such as *"thoda sa tel"* and *"andaaz se namak"* — a little oil, salt by feel. See
+[The problem](#the-problem) for the full description.
+
+**Who it is for.** Families who want to keep a parent's or grandparent's cooking knowledge, home
+cooks who want to follow a family recipe, and anyone who documents regional home cooking from
+recordings.
+
+**Our solution.** Andaaz Se takes a cooking video and produces a structured recipe card that is
+tied to the recording. Spoken instructions are transcribed word for word, timestamped frames are
+analysed for visual observations, and each ingredient and each step must cite the transcript
+segments and/or the visual observations that support it.
+
+**What is different.**
+
+- **Temporal multimodal grounding.** Every recipe step is anchored in time. The step cites the
+  spoken words from that moment and the visual observations from frames at that timestamp, not a
+  general summary of the video.
+- **Quantity honesty.** Spoken quantities are kept as numbers. Approximate or unmeasured quantities
+  ("thoda", "swaad anusaar", "andaaz se") stay unquantified. The system never fills in a number
+  that the cook did not say.
+- **Strict evidence validation.** Generated recipes pass Pydantic validation and a source-evidence
+  check. Citations to transcript segments or frames that do not exist are rejected, and the job
+  fails cleanly instead of storing a weak recipe.
+- **Local-first and AWS-ready.** The full pipeline runs offline with Faster-Whisper, Ollama and
+  Strands Agents at zero cloud cost. The AWS adapters use the same interfaces, so switching a
+  provider is a configuration change.
+
+**Role of AWS services and open-source technology.**
+
+| Technology | Role in Andaaz Se | Current status |
+|---|---|---|
+| Amazon S3 | Private bucket storage for videos, FLAC audio, timestamped frames, transcripts and manifests; presigned GET URLs for playback | Adapter `S3VideoStorage` (`backend/app/services/s3_storage.py`), mock-based tests. Live AWS not verified. |
+| Amazon Transcribe | Batch speech transcription of Hindi/Hinglish audio (`hi-IN`, FLAC from S3) | Adapter `AWSTranscribeService`, mock-based tests. Live AWS not verified. |
+| Amazon Bedrock | Converse API for visual frame analysis and evidence-grounded recipe generation | Adapters `AWSBedrockVisualAnalysisService` and `BedrockRecipeGenerationService`, mock-based tests. Model approval (`D-008`) is pending. Live AWS not verified. |
+| Strands Agents SDK | Orchestration of the pipeline stages as ordered agent tools | `StrandsRecipeOrchestrator` in `backend/app/services/strands_orchestrator.py`. It runs locally with `DeterministicPipelineModel` and makes no cloud call. |
+
+All AWS adapters are implemented and tested against mocks only. **Live authenticated AWS access,
+live inference and cloud deployment have not been verified.** Cloud providers stay disabled unless
+both `CLOUD_AI_ENABLED=true` and `PAID_AI_ENABLED=true` are set. Details are in
+[AWS architecture and integration status](#aws-architecture-and-integration-status).
 
 ---
 
@@ -52,6 +144,8 @@ ingredient and step must cite transcript segments and/or visual observations fro
 - Deterministic speech-to-visual alignment (no external AI call).
 - Strict evidence validation (Pydantic schemas) for every generated recipe.
 - "Quantity honesty": explicit, approximate, or unquantified — never fabricated numbers.
+- Temporal multimodal grounding: each step cites spoken words and timestamped visual observations
+  for that moment in the recording.
 - Next.js 16 frontend: landing/upload, processing timeline, recipe view, video player with
   step seeking and evidence gallery.
 - Local-first operation: zero AWS credentials needed. Optional AWS adapters are prepared.
@@ -232,8 +326,10 @@ Implementation: `backend/app/services/strands_orchestrator.py`.
 
 ## AWS architecture and integration status
 
-The codebase contains real AWS adapters. **Live authenticated AWS integration has not been
-verified yet**: AWS customer verification and CLI authentication are pending, and no live AWS
+For AWS Winter Hacks 2026, Andaaz Se uses AWS as its planned cloud path: Amazon S3 for storage,
+Amazon Transcribe for speech transcription, Amazon Bedrock for visual analysis and recipe
+generation, and the Strands Agents SDK for orchestration. The codebase contains real AWS adapters.
+**Live authenticated AWS integration has not been verified yet**: AWS customer verification and CLI authentication are pending, and no live AWS
 inference or end-to-end AWS processing has been executed. Treat the AWS column as *prepared and
 unit-tested with mocks*, not as a working deployment.
 
@@ -629,8 +725,8 @@ cd backend
   model approval are pending. Do not expect cloud processing to work out of the box.
 - **Presigned URLs expire** (`PRESIGNED_URL_EXPIRES_SECONDS`, default 900 s); reload the recipe to
   get new URLs.
-- **Screenshots in this README come from demo mode**; the full project demo is the YouTube video
-  linked in [Project Demo](#project-demo).
+- **Screenshots in this README come from demo mode**; the project demo is the YouTube video
+  linked in [Project Demo](#project-demo). Live AWS cloud processing is not verified.
 - **Python 3.11.9** is the version actually verified for the backend suite; older docs mention
   3.12 in places.
 
@@ -645,9 +741,18 @@ cd backend
 
 ---
 
+## Contributing
+
+Feedback and issue reports are welcome on
+[GitHub Issues](https://github.com/mnp210/Andaaz-Se/issues). Keep pull requests small and
+focused. Run the backend and frontend checks listed in [Testing](#testing) before you open a pull
+request. Do not commit `.env` files, credentials or generated media.
+
+---
+
 ## Project context
 
-Andaaz Se started as a staged engineering project — a hackathon-style build focused on one
+Andaaz Se was developed for **AWS Winter Hacks 2026** as a staged engineering project with one
 concrete goal: preserve Indian family cooking knowledge before it is lost. It was delivered in
 stages (local-first full stack, then local AI providers, then AWS-ready adapters) and is
 documented with architecture decisions, audit reports and development history in

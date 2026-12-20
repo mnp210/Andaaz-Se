@@ -1,5 +1,9 @@
 # AWS Setup Guide — Amazon S3 Storage (Task 05)
 
+> **Project context:** Part of Andaaz Se, developed for **AWS Winter Hacks 2026**. AWS is the
+> planned cloud path (Amazon S3, Amazon Transcribe, Amazon Bedrock, Strands Agents SDK). The app
+> runs local-first and offline by default.
+
 > **Integration status:** AWS adapters (S3, Amazon Transcribe, Amazon Bedrock) exist in the codebase
 > and are covered by local mocked tests, but **live authenticated AWS integration has not been
 > verified yet**. AWS customer verification and authentication are still pending. Nothing in this

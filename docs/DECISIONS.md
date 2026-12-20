@@ -1,12 +1,15 @@
 # Andaaz Se — Architecture & Design Decisions
 
+> **Project context:** Andaaz Se was developed for **AWS Winter Hacks 2026**. The AWS adapters are
+> implemented and tested with mocks; live AWS access is not verified.
+
 Status values: **Proposed** (awaiting approval), **Accepted**, **Rejected**, **Superseded**.
 
 ---
 
 ## D-001 — Initialize backend from scratch
 - **Status:** Accepted (fact, from Task 01 audit)
-- **Context:** Workspace `d:\PROJECTS\Andaaz Se` is empty; no Git repo, no code.
+- **Context:** Workspace `%PROJECT_ROOT%` is empty; no Git repo, no code.
 - **Decision:** Backend will be created new; no migration of existing code is required.
 
 ## D-002 — Fixed API contract

@@ -2,7 +2,7 @@
 
 > **Every family recipe has an andaaz. Let's preserve it.**
 
-Andaaz Se is a family-recipe preservation platform. A family member uploads a recording of someone cooking; the backend transcribes the cook's words, observes the visible actions at key moments, and returns a structured recipe whose steps stay anchored to exact timestamps in the original recording. The frontend lets a family select that recording, follow processing, then read the recipe alongside the cook's original words, jump to any step in the video, and inspect visual evidence frames returned by the backend.
+Andaaz Se is a family-recipe preservation platform developed for **AWS Winter Hacks 2026**. A family member uploads a recording of someone cooking; the backend transcribes the cook's words, observes the visible actions at key moments, and returns a structured recipe whose steps stay anchored to exact timestamps in the original recording. The frontend lets a family select that recording, follow processing, then read the recipe alongside the cook's original words, jump to any step in the video, and inspect visual evidence frames returned by the backend.
 
 This package is the **Stage 5 handover** of the Next.js frontend, prepared for the backend developer who will implement the API contract and integrate the real backend (Stage 6).
 

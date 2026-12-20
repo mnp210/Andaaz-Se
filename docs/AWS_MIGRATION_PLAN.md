@@ -1,5 +1,9 @@
 # Andaaz Se — Stage 3 AWS Migration Plan
 
+> **Project context:** Part of Andaaz Se, developed for **AWS Winter Hacks 2026**. This plan
+> describes the target AWS architecture (Amazon S3, Amazon Transcribe, Amazon Bedrock, Strands
+> Agents SDK). No live AWS deployment has been verified.
+
 **Date:** 2026-12-18  
 **Status:** Architecture & Migration Plan Only — **no AWS resources created, no live AWS calls made, and `D-008` remains `Proposed`** awaiting explicit owner approval.  
 **Reference:** Builds directly on [docs/AWS_SETUP.md](AWS_SETUP.md) and the already-implemented AWS adapters in `backend/app/services/`.

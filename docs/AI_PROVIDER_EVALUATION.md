@@ -1,5 +1,9 @@
 # Andaaz Se — Stage 2 AI Provider Evaluation (Non-AWS)
 
+> **Project context:** Part of Andaaz Se, developed for **AWS Winter Hacks 2026**. This document
+> records the local-first provider choice. AWS adapters (Amazon S3, Amazon Transcribe, Amazon
+> Bedrock, Strands Agents SDK) are prepared but not verified live.
+
 **Date:** 2026-12-18  
 **Scope:** Evaluation of non-AWS and local AI providers for Stage 2 real-AI integration without modifying the frozen `/api/v1` contract (`D-027`) or weakening anti-fabrication guarantees (`D-023`, `D-025`, `D-026`).  
 **Implementation Status (Updated 2026-12-18):**

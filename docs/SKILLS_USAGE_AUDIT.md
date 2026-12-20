@@ -14,7 +14,7 @@ Antigravity discovers skills from four filesystem roots:
 3. **Shared agent skills:** `%USERPROFILE%\.agents\skills\<skill>\SKILL.md`
 4. **Built-in Antigravity skills:** `%USERPROFILE%\.gemini\antigravity\builtin\skills\<skill>\SKILL.md`
 
-*(Workspace-local `.agents/`, `.gemini/`, `.claude/`, `AGENTS.md`, and `CLAUDE.md` do not exist in `d:\PROJECTS\Andaaz Se`.)*
+*(Workspace-local `.agents/`, `.gemini/`, `.claude/`, `AGENTS.md`, and `CLAUDE.md` do not exist in `%PROJECT_ROOT%`.)*
 
 **Discovery vs. Invocation:**
 - **Discovery:** At session start, Antigravity injects each discovered skill's name, `SKILL.md` path, and description into the `<skills>` context block.

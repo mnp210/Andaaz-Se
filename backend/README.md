@@ -1,6 +1,6 @@
 # Andaaz Se Backend
 
-FastAPI backend and independent SQLite background worker for the Andaaz Se family-recipe preservation application, including local SQLite persistence, local or Amazon S3 video storage, FFmpeg/ffprobe audio and timestamped frame extraction, and deterministic mock processing (`PIPELINE_MODE=mock`) without AWS credentials.
+FastAPI backend and independent SQLite background worker for the Andaaz Se family-recipe preservation application, developed for **AWS Winter Hacks 2026**. It includes local SQLite persistence, local or Amazon S3 video storage, FFmpeg/ffprobe audio and timestamped frame extraction, local AI providers (Faster-Whisper, Ollama), Strands Agents orchestration, and deterministic mock processing (`PIPELINE_MODE=mock`) without AWS credentials.
 
 ## Requirements
 
@@ -36,7 +36,7 @@ If `ffmpeg` and `ffprobe` are not yet installed on your Windows machine:
 
 ### One-Click Windows Launcher (Recommended)
 
-From `backend/` (`d:\PROJECTS\Andaaz Se\backend`), double-click (or run in PowerShell/CMD):
+From `backend/` (`%PROJECT_ROOT%\backend`), double-click (or run in PowerShell/CMD):
 
 - **`run.bat`** — Auto-creates `.venv` & `.env` if missing, starts **both** the FastAPI API server (`http://127.0.0.1:8000`) and the independent SQLite background worker, waits for `/api/v1/health`, and opens Swagger UI (`http://127.0.0.1:8000/docs`).
 - **`run-standard.bat`** — Same 1-click launch with `PIPELINE_MODE=standard` (real FFmpeg audio/frame extraction + offline mock transcription, visual analysis, deterministic alignment, and evidence-grounded recipe synthesis).

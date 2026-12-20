@@ -1,5 +1,8 @@
 # Andaaz Se — AWS Handover Guide
 
+> **Project context:** Part of Andaaz Se, developed for **AWS Winter Hacks 2026**. This guide
+> covers the planned AWS path; live authenticated AWS access is not yet verified.
+
 **Prepared:** 2026-12-18  
 **Scope:** Handover for the project owner's friend to complete AWS customer verification, authenticate with the official AWS CLI flow, verify read-only AWS access, and run the first controlled AWS integration test.
 
@@ -190,7 +193,7 @@ $Region = "ap-southeast-2"
 **Expected:** `Account` must be **`<PROJECT_ACCOUNT_ID>`**.
 
 - If `Account` is `<MANAGEMENT_ACCOUNT_ID>` or anything else, **stop** and resolve the selected profile/account before provisioning or invoking paid services.
-- Also confirm the backend's boto3 default credential chain can see the authenticated profile. From `D:\AI\Andaaz Se\backend`:
+- Also confirm the backend's boto3 default credential chain can see the authenticated profile. From `%PROJECT_ROOT%\backend`:
   ```powershell
   $env:AWS_PROFILE = "andaaz-se-dev"
   & .\.venv\Scripts\python.exe -c "import boto3; c=boto3.Session(profile_name='andaaz-se-dev', region_name='ap-southeast-2').client('sts'); print(c.get_caller_identity()['Account'])"
@@ -509,14 +512,14 @@ Notes:
 
 ### 11.3 Start API, upload, enqueue, run one worker pass
 
-In **PowerShell terminal 1** (API), from `D:\AI\Andaaz Se\backend`:
+In **PowerShell terminal 1** (API), from `%PROJECT_ROOT%\backend`:
 
 ```powershell
 $env:AWS_PROFILE = "andaaz-se-dev"
 & .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-In **PowerShell terminal 2** (client + one-pass worker), from `D:\AI\Andaaz Se\backend`:
+In **PowerShell terminal 2** (client + one-pass worker), from `%PROJECT_ROOT%\backend`:
 
 ```powershell
 $env:AWS_PROFILE = "andaaz-se-dev"
@@ -571,7 +574,7 @@ if ($Job.status -eq "completed" -and $Job.recipe_id) {
 - **Recipe:** job reaches `status="completed"` with non-null `recipe_id`; `GET /api/v1/recipes/{id}` returns schema-valid JSON with grounded steps/evidence and usable URLs. Confirm no ungrounded/invented quantities are claimed.
 - **Optional frontend/UI check:** in another terminal (with API/worker running):
   ```powershell
-  Set-Location "D:\AI\Andaaz Se\Frontend"
+  Set-Location "%PROJECT_ROOT%\Frontend"
   npm run dev
   ```
   Open `http://localhost:3000` (frontend `.env.local` already points at `http://localhost:8000`, mock API disabled; backend CORS allows `http://localhost:3000`). Check video playback/seeking and evidence-frame display in browser devtools without copying signed URLs. Reload the recipe after URL expiry (900 seconds) to obtain fresh signed URLs.
@@ -618,7 +621,7 @@ BEDROCK_RECIPE_MODEL_ID=
 - `AWS_REGION`: restore the original `ap-south-1` if you require exact pre-test rollback, or keep `ap-southeast-2` if that is now the intentional project Region (do not leave it ambiguous; document the choice).
 - Confirm the non-secret flags are back to offline mode:
   ```powershell
-  Select-String -Path "D:\AI\Andaaz Se\backend\.env" -Pattern '^(CLOUD_AI_ENABLED|PAID_AI_ENABLED|ALLOW_CLOUD_FALLBACK|STORAGE_BACKEND|TRANSCRIPTION_PROVIDER|VISUAL_ANALYSIS_PROVIDER|RECIPE_GENERATION_PROVIDER)=' |
+  Select-String -Path "%PROJECT_ROOT%\backend\.env" -Pattern '^(CLOUD_AI_ENABLED|PAID_AI_ENABLED|ALLOW_CLOUD_FALLBACK|STORAGE_BACKEND|TRANSCRIPTION_PROVIDER|VISUAL_ANALYSIS_PROVIDER|RECIPE_GENERATION_PROVIDER)=' |
     ForEach-Object { $_.Line }
   ```
 

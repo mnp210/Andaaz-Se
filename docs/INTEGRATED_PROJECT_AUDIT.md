@@ -1,7 +1,7 @@
 # Andaaz Se — Integrated Project Technical Audit
 
 **Audit Date:** 2026-12-18  
-**Project Root:** `D:\AI\Andaaz Se`  
+**Project Root:** `%PROJECT_ROOT%`  
 **Audit Scope:** Read-only full-stack verification of the handed-over integrated `Frontend/`, `backend/`, `contracts/`, `scripts/`, and `docs/` workspace. No application code, dependencies, Git state, environment files, or AWS resources were modified.
 
 ---
@@ -62,7 +62,7 @@ However, **the integrated project is NOT ready for a real cooking-video demonstr
 
 ### 3.1 Git & Workspace State
 
-- **Git Repository:** Root `D:\AI\Andaaz Se\.git` is on branch `master` with **no commits yet** (`fatal: your current branch 'master' does not have any commits yet`). All project files are untracked.
+- **Git Repository:** Root `%PROJECT_ROOT%\.git` is on branch `master` with **no commits yet** (`fatal: your current branch 'master' does not have any commits yet`). All project files are untracked.
 - **Nested Git Repos:** None (`Frontend/.git` and `backend/.git` do not exist).
 - **Local Runtime Artifacts Present:** `backend/andaaz_se.db`, `backend/media/videos/`, `backend/.run/`, `.andaaz-se/logs/`, `backend/.env`, `backend/.env.stage1.bak`, `Frontend/.env.local`.
 

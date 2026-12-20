@@ -45,7 +45,7 @@ Job statuses: `queued`, `processing`, `completed`, `failed`.
 
 | Path | Result |
 |---|---|
-| `d:\PROJECTS\Andaaz Se\` (recursive, including hidden files) | **Empty** — 0 files, 0 sub-directories |
+| `%PROJECT_ROOT%\` (recursive, including hidden files) | **Empty** — 0 files, 0 sub-directories |
 | `hello.py` | Open in the editor but **does not exist on disk** (unsaved buffer) |
 | `.git` | Not present — the folder is not a Git repository |
 
@@ -1057,7 +1057,7 @@ Implemented the final evidence-grounded recipe generation and strict validation 
 
 - **Original structure (prior to reorganization):** `backend/` already housed `app/`, `tests/`, `.venv/`, `.env.example`, `.env`, `requirements.txt`, and `backend/README.md`, while several backend-specific configuration/launcher files and caches (`pyproject.toml`, `scripts/start.ps1`, `scripts/stop.ps1`, `run.bat`, `run-standard.bat`, `stop.bat`, `.run/`, `.pytest_cache/`) sat at the repository root and no project-level root `README.md` existed.
 - **New structure (ready for sibling `frontend/` integration):**
-  - Root (`d:\PROJECTS\Andaaz Se\`): `.git/`, `.gitignore`, `README.md`, `backend/`, `contracts/`, `docs/` (cleanly ready for `frontend/`).
+  - Root (`%PROJECT_ROOT%\`): `.git/`, `.gitignore`, `README.md`, `backend/`, `contracts/`, `docs/` (cleanly ready for `frontend/`).
   - `backend/`: `app/`, `tests/`, `scripts/` (`start.ps1`, `stop.ps1`), `.venv/` (preserved in place without recreation), `.env.example`, `.env` (git-ignored), `pyproject.toml`, `requirements.txt`, `README.md`, `run.bat`, `run-standard.bat`, `stop.bat`.
 
 #### 2.87 Files moved, created, and intentionally kept at root
