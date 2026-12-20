@@ -171,12 +171,14 @@ def test_local_whisper_transcription_preserves_hinglish_timestamps_and_null_conf
     assert recorded_kwargs["task"] == "transcribe"
     assert recorded_kwargs["word_timestamps"] is True
     assert recorded_kwargs["vad_filter"] is True
+    assert recorded_kwargs["condition_on_previous_text"] is False
     assert doc.provider == "local_whisper"
     assert doc.language_code == "hi-IN"
     assert doc.is_silent is False
     assert doc.metadata["model_id"] == "small"
     assert doc.metadata["device"] == "cpu"
     assert doc.metadata["compute_type"] == "int8"
+    assert "audio_duration_after_vad_seconds" in doc.metadata
     assert doc.segments[0].text == "Kadhai mein do chammach tel, namak swaad anusaar daalein."
     assert doc.segments[0].start_time == 0.4
     assert doc.segments[0].end_time == 3.8
@@ -211,6 +213,8 @@ def test_local_whisper_silence_and_error_classification(tmp_path: Path) -> None:
     assert silent_doc.transcript_text == ""
     assert silent_doc.segments == []
     assert silent_doc.provider == "local_whisper"
+    assert silent_doc.metadata["silence_detected"] is True
+    assert "audio_duration_after_vad_seconds" in silent_doc.metadata
 
     # Missing local model -> permanent TranscriptionConfigurationError
     missing_model_svc = LocalWhisperTranscriptionService(

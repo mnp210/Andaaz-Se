@@ -3,13 +3,49 @@
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
-import { IconArrowRight } from "@/components/icons";
+import { IconAlert, IconArrowRight } from "@/components/icons";
 import { UploadPanel } from "@/components/UploadPanel";
 import { RecipeView } from "@/features/recipe/RecipeView";
 import { useRecipeProcessing } from "@/features/upload/use-recipe-processing";
 import { useVideoSelection } from "@/features/upload/use-video-selection";
-import { getHealth, isMockMode } from "@/lib/api";
+import { ApiClientError, getHealth, getRecipe, isMockMode, type Recipe } from "@/lib/api";
 import { BRAND_PROMISE } from "@/lib/brand";
+
+const RECIPE_QUERY_PARAM = "recipe";
+const VALID_RECIPE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+type RestoreState =
+  | { status: "idle" }
+  | { status: "loading"; recipeId: string }
+  | { status: "error"; recipeId: string; message: string; retryable: boolean };
+
+function readRecipeIdFromUrl(): { raw: string | null; valid: string | null } {
+  if (typeof window === "undefined") {
+    return { raw: null, valid: null };
+  }
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has(RECIPE_QUERY_PARAM)) {
+    return { raw: null, valid: null };
+  }
+  const raw = params.get(RECIPE_QUERY_PARAM) ?? "";
+  const trimmed = raw.trim();
+  if (!trimmed || !VALID_RECIPE_ID_RE.test(trimmed)) {
+    return { raw, valid: null };
+  }
+  return { raw, valid: trimmed };
+}
+
+function writeRecipeIdToUrl(recipeId: string | null): void {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (recipeId) {
+    url.searchParams.set(RECIPE_QUERY_PARAM, recipeId);
+  } else {
+    url.searchParams.delete(RECIPE_QUERY_PARAM);
+  }
+  const next = `${url.pathname}${url.search}${url.hash}`;
+  window.history.replaceState(null, "", next);
+}
 
 type HomeWorkspaceProps = {
   /** Server-rendered "How Andaaz Se works" editorial section from page.tsx. */
@@ -24,11 +60,66 @@ type HomeWorkspaceProps = {
 export function HomeWorkspace({ workflowSection }: HomeWorkspaceProps) {
   const videoSelection = useVideoSelection();
   const [viewingRecipe, setViewingRecipe] = useState(false);
+  const [restoredRecipe, setRestoredRecipe] = useState<Recipe | null>(null);
+  const [restoreState, setRestoreState] = useState<RestoreState>({ status: "idle" });
   const [sourceDurationSeconds, setSourceDurationSeconds] = useState<number | null>(null);
 
   const processingController = useRecipeProcessing(Boolean(videoSelection.selected), {
     persistSession: !isMockMode,
   });
+
+  const loadSavedRecipe = useCallback(async (recipeId: string, isCancelled?: () => boolean) => {
+    setRestoreState({ status: "loading", recipeId });
+    try {
+      const recipe = await getRecipe(recipeId);
+      if (isCancelled?.()) return;
+      setRestoredRecipe(recipe);
+      setRestoreState({ status: "idle" });
+    } catch (err) {
+      if (isCancelled?.()) return;
+      if (err instanceof ApiClientError && err.status === 404) {
+        setRestoreState({
+          status: "error",
+          recipeId,
+          message: "This saved recipe could not be found. It may have been removed or the link is incorrect.",
+          retryable: false,
+        });
+        return;
+      }
+      const message =
+        err instanceof ApiClientError
+          ? err.message
+          : "Unable to load this saved recipe right now. Please try again.";
+      setRestoreState({
+        status: "error",
+        recipeId,
+        message,
+        retryable: true,
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    const { raw, valid } = readRecipeIdFromUrl();
+    if (raw === null) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      if (valid === null) {
+        setRestoreState({
+          status: "error",
+          recipeId: raw,
+          message: "This recipe link is invalid. Please check the link or upload a recording instead.",
+          retryable: false,
+        });
+        return;
+      }
+      void loadSavedRecipe(valid, () => cancelled);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadSavedRecipe]);
 
   const [backendStatus, setBackendStatus] = useState<"checking" | "ok" | "unavailable">(
     isMockMode ? "ok" : "checking",
@@ -61,14 +152,23 @@ export function HomeWorkspace({ workflowSection }: HomeWorkspaceProps) {
   }, []);
 
   const handleViewRecipe = useCallback(() => {
+    const activeRecipeId = processingController.state.recipe?.recipe_id ?? null;
+    if (activeRecipeId) {
+      writeRecipeIdToUrl(activeRecipeId);
+    }
+    setRestoredRecipe(null);
+    setRestoreState({ status: "idle" });
     setViewingRecipe(true);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "auto" });
     }
-  }, []);
+  }, [processingController.state.recipe]);
 
   const handlePreserveAnother = useCallback(() => {
+    writeRecipeIdToUrl(null);
     setViewingRecipe(false);
+    setRestoredRecipe(null);
+    setRestoreState({ status: "idle" });
     setSourceDurationSeconds(null);
     processingController.reset(false);
     videoSelection.clear();
@@ -77,7 +177,9 @@ export function HomeWorkspace({ workflowSection }: HomeWorkspaceProps) {
     }
   }, [processingController, videoSelection]);
 
-  const recipeToRender = viewingRecipe ? processingController.state.recipe : null;
+  const recipeToRender = viewingRecipe
+    ? processingController.state.recipe
+    : restoredRecipe;
   // Retained original source video for the current session. The File reference
   // and object URL stay owned here / useVideoSelection; RecipeView only reads them.
   const retainedSourceVideo = videoSelection.selected
@@ -106,6 +208,51 @@ export function HomeWorkspace({ workflowSection }: HomeWorkspaceProps) {
             isDemoMode={isMockMode}
             onPreserveAnother={handlePreserveAnother}
           />
+        ) : restoreState.status === "loading" ? (
+          <section
+            aria-live="polite"
+            className="wrap flex min-h-[50vh] items-center justify-center py-16"
+          >
+            <div className="w-full max-w-md rounded-lg border border-line bg-paper p-8 text-center shadow-soft">
+              <p className="eyebrow">Opening saved recipe</p>
+              <p className="mt-3 text-[0.98rem] leading-relaxed text-ink-soft">
+                Retrieving recipe details, original recording link, and visual evidence frames…
+              </p>
+            </div>
+          </section>
+        ) : restoreState.status === "error" ? (
+          <section
+            aria-label="Unable to open saved recipe"
+            className="wrap flex min-h-[50vh] items-center justify-center py-16"
+          >
+            <div className="w-full max-w-lg rounded-lg border border-line-strong/80 bg-paper p-8 shadow-soft">
+              <div className="flex items-center gap-2 text-[0.76rem] font-semibold uppercase tracking-[0.14em] text-maroon">
+                <IconAlert size={16} className="shrink-0" />
+                <span>Saved recipe unavailable</span>
+              </div>
+              <p className="mt-3 text-[0.98rem] leading-relaxed text-ink">
+                {restoreState.message}
+              </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                {restoreState.retryable ? (
+                  <button
+                    type="button"
+                    className="btn btn-solid"
+                    onClick={() => void loadSavedRecipe(restoreState.recipeId)}
+                  >
+                    Retry loading recipe
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className={restoreState.retryable ? "btn btn-ghost" : "btn btn-solid"}
+                  onClick={handlePreserveAnother}
+                >
+                  Return to upload
+                </button>
+              </div>
+            </div>
+          </section>
         ) : (
           <>
             {/* Hero + primary upload workspace */}

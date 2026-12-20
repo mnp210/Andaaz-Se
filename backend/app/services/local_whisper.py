@@ -187,6 +187,7 @@ def normalize_faster_whisper_output(
     detected_lang = str(getattr(info, "language", "") or "").strip().lower() or None
     detected_prob = _safe_confidence(getattr(info, "language_probability", None))
     duration_sec = _safe_timestamp(getattr(info, "duration", None))
+    duration_after_vad_sec = _safe_timestamp(getattr(info, "duration_after_vad", None))
 
     resolved_language_code = configured_language_code.strip() or "und"
     if detected_lang:
@@ -202,6 +203,7 @@ def normalize_faster_whisper_output(
         "detected_language": detected_lang,
         "detected_language_probability": detected_prob,
         "audio_duration_seconds": duration_sec,
+        "audio_duration_after_vad_seconds": duration_after_vad_sec,
         "task": "transcribe",
         "local_only": True,
     }
@@ -353,12 +355,14 @@ class LocalWhisperTranscriptionService:
 
         with self._storage.local_copy(audio_storage_key) as local_audio_path:
             try:
-                # task="transcribe" preserves verbatim Hindi/Hinglish without translating to English
+                # task="transcribe" preserves verbatim Hindi/Hinglish without translating to English;
+                # condition_on_previous_text=False avoids cross-language hallucination loops on noisy audio.
                 segments_iter, info = model.transcribe(
                     str(local_audio_path),
                     task="transcribe",
                     word_timestamps=True,
                     vad_filter=True,
+                    condition_on_previous_text=False,
                 )
                 document = normalize_faster_whisper_output(
                     video_id=video_id,

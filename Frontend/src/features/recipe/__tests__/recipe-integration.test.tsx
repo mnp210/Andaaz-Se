@@ -50,6 +50,7 @@ describe("HomeWorkspace Stage 3 -> Stage 4 integration", () => {
     cleanup();
     vi.useRealTimers();
     vi.restoreAllMocks();
+    window.history.replaceState(null, "", "/");
     URL.createObjectURL = originalCreateObjectURL;
     URL.revokeObjectURL = originalRevokeObjectURL;
     process.env = { ...originalEnv };
@@ -86,6 +87,11 @@ describe("HomeWorkspace Stage 3 -> Stage 4 integration", () => {
     // Click "View your recipe" -> transitions to Stage 4 RecipeView with the exact Recipe object
     fireEvent.click(viewRecipeBtn);
 
+    // Persists recipe ID in the URL so browser refresh reopens the completed recipe
+    expect(new URLSearchParams(window.location.search).get("recipe")).toBe(
+      "recipe_mock_gajar_halwa",
+    );
+
     // Does NOT rerun processing or re-fetch getRecipe
     expect(getRecipeSpy).toHaveBeenCalledTimes(1);
     expect(startProcSpy).toHaveBeenCalledTimes(1);
@@ -109,7 +115,8 @@ describe("HomeWorkspace Stage 3 -> Stage 4 integration", () => {
     const resetButtons = screen.getAllByRole("button", { name: /Preserve another recording/i });
     fireEvent.click(resetButtons[0]);
 
-    // Cleanly revoked object URL, reset source video, and returned to upload dropzone
+    // Cleanly revoked object URL, reset source video, cleared URL query, and returned to upload dropzone
+    expect(window.location.search).toBe("");
     expect(revokedUrls).toEqual(["blob:mock/1"]);
     expect(screen.getByRole("main").getAttribute("data-has-source-video")).toBe("false");
     expect(screen.getByText("Drop a cooking video here")).toBeTruthy();
@@ -401,5 +408,121 @@ describe("HomeWorkspace Stage 3 -> Stage 4 integration", () => {
     expect(screen.queryByRole("button", { name: /View your recipe/i })).toBeNull();
     // Selected recording stays preserved
     expect(screen.getByText("broken.mp4")).toBeTruthy();
+  });
+
+  it("restores a saved recipe from ?recipe=<id> on refresh using getRecipe and renders evidence frames", async () => {
+    vi.useRealTimers();
+    const savedRecipe: Recipe = {
+      recipe_id: "rcp_saved_42",
+      title: "Saved Masala Chai",
+      language: "hi-IN",
+      summary: "Spiced stovetop tea.",
+      video_url: "http://localhost:8000/api/v1/media/videos/vid_chai/video",
+      ingredients: [
+        {
+          name: "Ginger",
+          quantity: null,
+          unit: null,
+          quantity_status: "observed",
+          confidence: 0.8,
+        },
+      ],
+      steps: [
+        {
+          step_number: 1,
+          start_time: 2,
+          end_time: 6,
+          original_speech: "",
+          instruction: "Crush ginger into the simmering water.",
+          visual_cue: "Fresh ginger added to pot.",
+          quantity_status: "observed",
+          speech_confidence: null,
+          visual_confidence: 0.85,
+          alignment_confidence: null,
+          evidence_frames: [
+            {
+              timestamp: 2,
+              image_url: "http://localhost:8000/api/v1/media/videos/vid_chai/frames/frame_000002000.jpg",
+            },
+          ],
+        },
+      ],
+      warnings: ["EMPTY_TRANSCRIPT: No transcript segments available for speech-to-visual alignment."],
+    };
+
+    window.history.replaceState(null, "", "/?recipe=rcp_saved_42");
+    const getRecipeSpy = vi.spyOn(api, "getRecipe").mockResolvedValue(savedRecipe);
+
+    render(<HomeWorkspace workflowSection={<section id="how-it-works">Workflow</section>} />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Saved Masala Chai" })).toBeTruthy();
+    expect(getRecipeSpy).toHaveBeenCalledTimes(1);
+    expect(getRecipeSpy).toHaveBeenCalledWith("rcp_saved_42");
+    expect(screen.getByRole("img").getAttribute("src")).toBe(
+      "http://localhost:8000/api/v1/media/videos/vid_chai/frames/frame_000002000.jpg",
+    );
+    expect(screen.getByText(/EMPTY_TRANSCRIPT/)).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Preserve another recording/i })[0]);
+    expect(window.location.search).toBe("");
+    expect(screen.getByText("Drop a cooking video here")).toBeTruthy();
+  });
+
+  it("handles malformed recipe IDs gracefully without calling getRecipe", async () => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/?recipe=..%2Fbad!");
+    const getRecipeSpy = vi.spyOn(api, "getRecipe");
+
+    render(<HomeWorkspace workflowSection={<section id="how-it-works">Workflow</section>} />);
+
+    expect(await screen.findByText(/This recipe link is invalid/i)).toBeTruthy();
+    expect(getRecipeSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /Return to upload/i }));
+    expect(window.location.search).toBe("");
+    expect(screen.getByText("Drop a cooking video here")).toBeTruthy();
+  });
+
+  it("handles missing (404) saved recipes gracefully and returns to upload", async () => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/?recipe=rcp_missing_999");
+    vi.spyOn(api, "getRecipe").mockRejectedValue(
+      new api.ApiClientError("Recipe not found.", "RECIPE_NOT_FOUND", 404),
+    );
+
+    render(<HomeWorkspace workflowSection={<section id="how-it-works">Workflow</section>} />);
+
+    expect(await screen.findByText(/This saved recipe could not be found/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Retry loading recipe/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Return to upload/i }));
+    expect(window.location.search).toBe("");
+    expect(screen.getByText("Drop a cooking video here")).toBeTruthy();
+  });
+
+  it("allows retrying a transient network error when reopening a saved recipe", async () => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/?recipe=rcp_retry_7");
+    const getRecipeSpy = vi
+      .spyOn(api, "getRecipe")
+      .mockRejectedValueOnce(new api.ApiClientError("Network down", "NETWORK_ERROR"))
+      .mockResolvedValueOnce({
+        recipe_id: "rcp_retry_7",
+        title: "Recovered Dal Tadka",
+        language: "hi-IN",
+        summary: "Tempered lentils.",
+        video_url: null,
+        ingredients: [],
+        steps: [],
+        warnings: [],
+      });
+
+    render(<HomeWorkspace workflowSection={<section id="how-it-works">Workflow</section>} />);
+
+    expect(await screen.findByText("Network down")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Retry loading recipe/i }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Recovered Dal Tadka" })).toBeTruthy();
+    expect(getRecipeSpy).toHaveBeenCalledTimes(2);
   });
 });
