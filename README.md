@@ -782,3 +782,16 @@ Key documents:
 - [contracts/recipe.schema.json](contracts/recipe.schema.json) — recipe JSON Schema
 - [backend/README.md](backend/README.md) — backend details
 - [Frontend/README.md](Frontend/README.md) — frontend details
+
+
+---
+
+## Contributors
+
+Thanks to everyone contributing to the development of Andaaz Se.
+
+| Name | GitHub Profile |
+| --- | --- |
+| Meet Patil | [@mnp210](https://github.com/mnp210) |
+| Devansh Patel | [@DHP065](https://github.com/DHP065) |
+| Rahul Telkar | [@VenomOp75](https://github.com/VenomOp75) |
