@@ -38,6 +38,7 @@ live AWS deployment.
 ## Contents
 
 - [Project Demo](#project-demo)
+- [Team](#team)
 - [AWS Winter Hacks 2026](#aws-winter-hacks-2026)
 - [The problem](#the-problem)
 - [What it does](#what-it-does)
@@ -57,6 +58,14 @@ live AWS deployment.
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [Project context](#project-context)
+
+---
+
+## Team
+
+**Team: Shadow Garden**
+
+Andaaz Se is built and maintained by the Shadow Garden team for **AWS Winter Hacks 2026**.
 
 ---
 
