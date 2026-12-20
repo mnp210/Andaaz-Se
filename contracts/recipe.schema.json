@@ -1,0 +1,270 @@
+{
+  "$defs": {
+    "EvidenceFrame": {
+      "additionalProperties": false,
+      "description": "Public API visual evidence frame anchored to the original video timeline with a usable URL.",
+      "properties": {
+        "timestamp": {
+          "minimum": 0.0,
+          "title": "Timestamp",
+          "type": "number"
+        },
+        "image_url": {
+          "minLength": 1,
+          "title": "Image Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp",
+        "image_url"
+      ],
+      "title": "EvidenceFrame",
+      "type": "object"
+    },
+    "Ingredient": {
+      "additionalProperties": false,
+      "description": "Structured recipe ingredient without fabricated quantities or confidence.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quantity"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "quantity_status": {
+          "default": "not_observable",
+          "enum": [
+            "observed",
+            "spoken",
+            "inferred",
+            "not_observable"
+          ],
+          "title": "Quantity Status",
+          "type": "string"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Ingredient",
+      "type": "object"
+    },
+    "RecipeStep": {
+      "additionalProperties": false,
+      "description": "Public API structured cooking step aligned with speech and visual cues.",
+      "properties": {
+        "step_number": {
+          "minimum": 1,
+          "title": "Step Number",
+          "type": "integer"
+        },
+        "start_time": {
+          "minimum": 0.0,
+          "title": "Start Time",
+          "type": "number"
+        },
+        "end_time": {
+          "minimum": 0.0,
+          "title": "End Time",
+          "type": "number"
+        },
+        "original_speech": {
+          "default": "",
+          "title": "Original Speech",
+          "type": "string"
+        },
+        "instruction": {
+          "minLength": 1,
+          "title": "Instruction",
+          "type": "string"
+        },
+        "visual_cue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visual Cue"
+        },
+        "quantity_status": {
+          "default": "not_observable",
+          "enum": [
+            "observed",
+            "spoken",
+            "inferred",
+            "not_observable"
+          ],
+          "title": "Quantity Status",
+          "type": "string"
+        },
+        "speech_confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speech Confidence"
+        },
+        "visual_confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visual Confidence"
+        },
+        "alignment_confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alignment Confidence"
+        },
+        "evidence_frames": {
+          "items": {
+            "$ref": "#/$defs/EvidenceFrame"
+          },
+          "title": "Evidence Frames",
+          "type": "array"
+        }
+      },
+      "required": [
+        "step_number",
+        "start_time",
+        "end_time",
+        "instruction"
+      ],
+      "title": "RecipeStep",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Complete public structured recipe API response contract.",
+  "properties": {
+    "recipe_id": {
+      "minLength": 1,
+      "title": "Recipe Id",
+      "type": "string"
+    },
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "language": {
+      "default": "und",
+      "minLength": 1,
+      "title": "Language",
+      "type": "string"
+    },
+    "summary": {
+      "default": "",
+      "title": "Summary",
+      "type": "string"
+    },
+    "video_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Video Url"
+    },
+    "ingredients": {
+      "items": {
+        "$ref": "#/$defs/Ingredient"
+      },
+      "title": "Ingredients",
+      "type": "array"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/RecipeStep"
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "recipe_id",
+    "title"
+  ],
+  "title": "RecipeResponse",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

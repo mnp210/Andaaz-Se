@@ -1,0 +1,260 @@
+@import "tailwindcss";
+
+/*
+ * Andaaz Se design tokens.
+ * Raw values live on :root; @theme exposes them to Tailwind utilities
+ * (bg-cream, text-ink, border-line, font-display, shadow-page, ...).
+ */
+:root {
+  /* Colour */
+  --c-cream: #f6efe3;
+  --c-paper: #fbf7f0;
+  --c-paper-deep: #f1e7d7;
+  --c-ink: #2b1a12;
+  --c-ink-soft: #5e4636;
+  --c-muted: #6f5848;
+  --c-line: #e2d4bf;
+  --c-line-strong: #cdb89b;
+  --c-maroon: #8b2c20;
+  --c-maroon-deep: #6c1f16;
+  --c-maroon-tint: #f3e1d6;
+  --c-saffron: #d9932e;
+  --c-saffron-soft: #f2d9ae;
+  --c-danger: #9b2318;
+  --c-danger-tint: #f8e3dc;
+  --c-success: #3f6b3a;
+
+  /* Type scale (fluid) */
+  --t-display: clamp(2.75rem, 1.6rem + 4.6vw, 5.6rem);
+  --t-h2: clamp(2rem, 1.45rem + 2.2vw, 3.25rem);
+  --t-h3: clamp(1.2rem, 1.1rem + 0.4vw, 1.4rem);
+  --t-lead: clamp(1.08rem, 1rem + 0.35vw, 1.3rem);
+  --t-body: 1rem;
+  --t-small: 0.875rem;
+  --t-eyebrow: 0.75rem;
+
+  /* Space */
+  --s-gutter: clamp(1.25rem, 0.6rem + 3vw, 3rem);
+  --s-section: clamp(4.5rem, 3rem + 6vw, 8.5rem);
+  --w-wrap: 78rem;
+
+  /* Radii */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+
+  /* Shadows: warm, low and wide rather than grey and dark */
+  --sh-soft: 0 1px 2px rgb(60 30 15 / 0.06), 0 2px 8px rgb(60 30 15 / 0.04);
+  --sh-page: 0 1px 2px rgb(60 30 15 / 0.05), 0 12px 32px -12px rgb(60 30 15 / 0.18),
+    0 32px 64px -32px rgb(60 30 15 / 0.16);
+  --sh-focus: 0 0 0 3px var(--c-cream), 0 0 0 5px var(--c-maroon);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --d-fast: 160ms;
+  --d-base: 260ms;
+}
+
+@theme inline {
+  --color-cream: var(--c-cream);
+  --color-paper: var(--c-paper);
+  --color-paper-deep: var(--c-paper-deep);
+  --color-ink: var(--c-ink);
+  --color-ink-soft: var(--c-ink-soft);
+  --color-muted: var(--c-muted);
+  --color-line: var(--c-line);
+  --color-line-strong: var(--c-line-strong);
+  --color-maroon: var(--c-maroon);
+  --color-maroon-deep: var(--c-maroon-deep);
+  --color-maroon-tint: var(--c-maroon-tint);
+  --color-saffron: var(--c-saffron);
+  --color-saffron-soft: var(--c-saffron-soft);
+  --color-danger: var(--c-danger);
+  --color-danger-tint: var(--c-danger-tint);
+  --color-success: var(--c-success);
+
+  --font-display: var(--font-fraunces), "Iowan Old Style", Georgia, serif;
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+
+  --shadow-soft: var(--sh-soft);
+  --shadow-page: var(--sh-page);
+}
+
+/* ---------- Base ---------- */
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--c-cream);
+    color: var(--c-ink);
+    font-family: var(--font-sans);
+    font-size: var(--t-body);
+    line-height: 1.6;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--c-saffron-soft);
+    color: var(--c-ink);
+  }
+
+  :where(a, button, input, [tabindex]):focus-visible {
+    outline: none;
+    box-shadow: var(--sh-focus);
+    border-radius: var(--r-sm);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    font-variation-settings: "SOFT" 50, "WONK" 0;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+/* ---------- Shared pieces ---------- */
+
+@layer components {
+  .wrap {
+    width: 100%;
+    max-width: calc(var(--w-wrap) + var(--s-gutter) * 2);
+    margin-inline: auto;
+    padding-inline: var(--s-gutter);
+  }
+
+  .eyebrow {
+    font-family: var(--font-sans);
+    font-size: var(--t-eyebrow);
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--c-maroon);
+  }
+
+  /* One button family: solid (primary) and quiet (secondary). */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-height: 2.875rem;
+    padding: 0.7rem 1.35rem;
+    border-radius: var(--r-pill);
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--d-fast) ease,
+      color var(--d-fast) ease,
+      border-color var(--d-fast) ease,
+      transform var(--d-fast) var(--ease-out),
+      box-shadow var(--d-fast) ease;
+  }
+  .btn:active {
+    transform: translateY(1px) scale(0.985);
+  }
+  .btn-solid {
+    background: var(--c-maroon);
+    color: var(--c-paper);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.12) inset, 0 6px 16px -8px rgb(108 31 22 / 0.7);
+  }
+  .btn-solid:hover {
+    background: var(--c-maroon-deep);
+    transform: translateY(-1px);
+  }
+  .btn-quiet {
+    background: transparent;
+    color: var(--c-ink);
+    border: 1px solid var(--c-line-strong);
+  }
+  .btn-quiet:hover {
+    border-color: var(--c-ink-soft);
+    background: var(--c-paper);
+    transform: translateY(-1px);
+  }
+  .btn .btn-arrow {
+    transition: transform var(--d-base) var(--ease-out);
+  }
+  .btn:hover .btn-arrow {
+    transform: translateX(3px);
+  }
+
+  /* Underline that draws in on hover. */
+  .link-draw {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-size: 0% 1px;
+    background-position: 0 100%;
+    background-repeat: no-repeat;
+    transition: background-size var(--d-base) var(--ease-out);
+  }
+  .link-draw:hover {
+    background-size: 100% 1px;
+  }
+}
+
+/* ---------- Motion ---------- */
+
+/* The hero enters once on load. Nothing else animates on scroll. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.enter {
+  animation: rise-in 700ms var(--ease-out) both;
+  animation-delay: calc(var(--enter-i, 0) * 90ms + 60ms);
+}
+
+@keyframes progress-glide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.progress-indeterminate {
+  width: 40%;
+  animation: progress-glide 1.8s var(--ease-out) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

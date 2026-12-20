@@ -1,0 +1,536 @@
+openapi: 3.1.0
+info:
+  title: Andaaz Se API
+  description: 'Backend API for Andaaz Se family-recipe preservation: video upload,
+    asynchronous job tracking, and validated structured recipe retrieval.'
+  version: 0.1.0
+paths:
+  /api/v1/health:
+    get:
+      tags:
+      - health
+      summary: Health Check
+      description: Return service health status.
+      operationId: health_check_api_v1_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '422':
+          description: Request validation error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/videos:
+    post:
+      tags:
+      - videos
+      summary: Upload Video
+      description: Accept a multipart video upload, stream it to storage, and persist
+        metadata.
+      operationId: upload_video_api_v1_videos_post
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_video_api_v1_videos_post'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoUploadResponse'
+        '422':
+          description: Request validation error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Uploaded video exceeds MAX_VIDEO_MB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: Unsupported or invalid video format.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Storage or database error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Storage service temporarily unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/videos/{video_id}/process:
+    post:
+      tags:
+      - videos
+      summary: Process Video
+      description: Enqueue or return an existing processing job for an uploaded video.
+      operationId: process_video_api_v1_videos__video_id__process_post
+      parameters:
+      - name: video_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Video Id
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessVideoResponse'
+        '422':
+          description: Request validation error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Video not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Database or processing error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/jobs/{job_id}:
+    get:
+      tags:
+      - jobs
+      summary: Get Job Status
+      description: Return current processing status, stage, and progress for a job.
+      operationId: get_job_status_api_v1_jobs__job_id__get
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Job Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobStatusResponse'
+        '422':
+          description: Request validation error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Job not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Database error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/recipes/{recipe_id}:
+    get:
+      tags:
+      - recipes
+      summary: Get Recipe
+      description: Retrieve and validate a persisted structured recipe.
+      operationId: get_recipe_api_v1_recipes__recipe_id__get
+      parameters:
+      - name: recipe_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Recipe Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeResponse'
+        '422':
+          description: Request validation error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Recipe not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Database error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  schemas:
+    Body_upload_video_api_v1_videos_post:
+      properties:
+        file:
+          type: string
+          format: binary
+          contentMediaType: application/octet-stream
+          title: File
+          description: Cooking video file (multipart field must be 'file').
+      type: object
+      required:
+      - file
+      title: Body_upload_video_api_v1_videos_post
+    ErrorDetail:
+      properties:
+        code:
+          type: string
+          minLength: 1
+          title: Code
+          examples:
+          - VIDEO_NOT_FOUND
+        message:
+          type: string
+          minLength: 1
+          title: Message
+          examples:
+          - Video not found.
+      additionalProperties: false
+      type: object
+      required:
+      - code
+      - message
+      title: ErrorDetail
+      description: Inner error code and human-readable message.
+    ErrorResponse:
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+      additionalProperties: false
+      type: object
+      required:
+      - error
+      title: ErrorResponse
+      description: Standardized API error envelope.
+    EvidenceFrame:
+      properties:
+        timestamp:
+          type: number
+          minimum: 0.0
+          title: Timestamp
+        image_url:
+          type: string
+          minLength: 1
+          title: Image Url
+      additionalProperties: false
+      type: object
+      required:
+      - timestamp
+      - image_url
+      title: EvidenceFrame
+      description: Public API visual evidence frame anchored to the original video
+        timeline with a usable URL.
+    HealthResponse:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+          default: ok
+      additionalProperties: false
+      type: object
+      title: HealthResponse
+      description: Health check response payload.
+    Ingredient:
+      properties:
+        name:
+          type: string
+          minLength: 1
+          title: Name
+        quantity:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Quantity
+        unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Unit
+        quantity_status:
+          type: string
+          enum:
+          - observed
+          - spoken
+          - inferred
+          - not_observable
+          title: Quantity Status
+          default: not_observable
+        confidence:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Confidence
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: Ingredient
+      description: Structured recipe ingredient without fabricated quantities or confidence.
+    JobStage:
+      type: string
+      enum:
+      - uploading
+      - transcribing
+      - extracting_frames
+      - visual_analysis
+      - aligning
+      - generating_recipe
+      - validating
+      - completed
+      title: JobStage
+      description: Allowed processing pipeline stages.
+    JobStatus:
+      type: string
+      enum:
+      - queued
+      - processing
+      - completed
+      - failed
+      title: JobStatus
+      description: Allowed processing job lifecycle statuses.
+    JobStatusResponse:
+      properties:
+        job_id:
+          type: string
+          minLength: 1
+          title: Job Id
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        stage:
+          $ref: '#/components/schemas/JobStage'
+        progress:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Progress
+        recipe_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Recipe Id
+        error:
+          anyOf:
+          - $ref: '#/components/schemas/ErrorDetail'
+          - type: 'null'
+      additionalProperties: false
+      type: object
+      required:
+      - job_id
+      - status
+      - stage
+      - progress
+      title: JobStatusResponse
+      description: Detailed status payload for a processing job.
+      example:
+        job_id: job_example
+        progress: 65
+        stage: visual_analysis
+        status: processing
+    ProcessVideoResponse:
+      properties:
+        job_id:
+          type: string
+          minLength: 1
+          title: Job Id
+        video_id:
+          type: string
+          minLength: 1
+          title: Video Id
+        status:
+          $ref: '#/components/schemas/JobStatus'
+      additionalProperties: false
+      type: object
+      required:
+      - job_id
+      - video_id
+      - status
+      title: ProcessVideoResponse
+      description: Response returned when video processing is triggered.
+      example:
+        job_id: job_example
+        status: queued
+        video_id: vid_example
+    RecipeResponse:
+      properties:
+        recipe_id:
+          type: string
+          minLength: 1
+          title: Recipe Id
+        title:
+          type: string
+          minLength: 1
+          title: Title
+        language:
+          type: string
+          minLength: 1
+          title: Language
+          default: und
+        summary:
+          type: string
+          title: Summary
+          default: ''
+        video_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Video Url
+        ingredients:
+          items:
+            $ref: '#/components/schemas/Ingredient'
+          type: array
+          title: Ingredients
+        steps:
+          items:
+            $ref: '#/components/schemas/RecipeStep'
+          type: array
+          title: Steps
+        warnings:
+          items:
+            type: string
+          type: array
+          title: Warnings
+      additionalProperties: false
+      type: object
+      required:
+      - recipe_id
+      - title
+      title: RecipeResponse
+      description: Complete public structured recipe API response contract.
+    RecipeStep:
+      properties:
+        step_number:
+          type: integer
+          minimum: 1.0
+          title: Step Number
+        start_time:
+          type: number
+          minimum: 0.0
+          title: Start Time
+        end_time:
+          type: number
+          minimum: 0.0
+          title: End Time
+        original_speech:
+          type: string
+          title: Original Speech
+          default: ''
+        instruction:
+          type: string
+          minLength: 1
+          title: Instruction
+        visual_cue:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Visual Cue
+        quantity_status:
+          type: string
+          enum:
+          - observed
+          - spoken
+          - inferred
+          - not_observable
+          title: Quantity Status
+          default: not_observable
+        speech_confidence:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Speech Confidence
+        visual_confidence:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Visual Confidence
+        alignment_confidence:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Alignment Confidence
+        evidence_frames:
+          items:
+            $ref: '#/components/schemas/EvidenceFrame'
+          type: array
+          title: Evidence Frames
+      additionalProperties: false
+      type: object
+      required:
+      - step_number
+      - start_time
+      - end_time
+      - instruction
+      title: RecipeStep
+      description: Public API structured cooking step aligned with speech and visual
+        cues.
+    VideoUploadResponse:
+      properties:
+        video_id:
+          type: string
+          minLength: 1
+          title: Video Id
+        filename:
+          type: string
+          minLength: 1
+          title: Filename
+        status:
+          type: string
+          const: uploaded
+          title: Status
+          default: uploaded
+      additionalProperties: false
+      type: object
+      required:
+      - video_id
+      - filename
+      title: VideoUploadResponse
+      description: Response returned after a video is uploaded.
+      example:
+        filename: recipe.mp4
+        status: uploaded
+        video_id: vid_example

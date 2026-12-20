@@ -1,0 +1,62 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.installed.cfg
+*.egg
+build/
+dist/
+
+# Virtual environments (including leftover/broken backup venvs)
+.venv/
+.venv*/
+venv/
+ENV/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# SQLite databases
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Generated test clips, sample media and extracted frames
+synthetic-test-clip/
+uploads/
+media/
+frames/
+temp/
+tmp/
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.wav
+*.mp3
+*.flac
+*.m4a
+
+# Testing, runtime state & logs
+.pytest_cache/
+.coverage
+htmlcov/
+.run/
+.andaaz-se/
+logs/
+*.pid
+
+# IDE & OS temporary files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

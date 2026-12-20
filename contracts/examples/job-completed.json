@@ -1,0 +1,8 @@
+{
+  "job_id": "job_example",
+  "status": "completed",
+  "stage": "completed",
+  "progress": 100,
+  "recipe_id": "rcp_example",
+  "error": null
+}

@@ -1,0 +1,8 @@
+{
+  "job_id": "job_mock_gajar_halwa",
+  "status": "completed",
+  "stage": "completed",
+  "progress": 100,
+  "recipe_id": "recipe_mock_gajar_halwa",
+  "error": null
+}

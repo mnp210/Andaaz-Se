@@ -1,0 +1,11 @@
+{
+  "job_id": "job_mock_gajar_halwa",
+  "status": "failed",
+  "stage": "visual_analysis",
+  "progress": 45,
+  "recipe_id": null,
+  "error": {
+    "code": "VIDEO_PROCESSING_FAILED",
+    "message": "Unable to process this video."
+  }
+}

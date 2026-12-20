@@ -1,0 +1,102 @@
+{
+  "recipe_id": "recipe_mock_gajar_halwa",
+  "title": "Dadi's Gajar Ka Halwa",
+  "language": "hi-IN",
+  "summary": "A slow-cooked winter carrot halwa guided by sight, aroma, and family andaaz. Demonstration sample only—not generated from your uploaded recording.",
+  "video_url": null,
+  "ingredients": [
+    {
+      "name": "Red winter carrots (grated)",
+      "quantity": null,
+      "unit": null,
+      "quantity_status": "not_observable",
+      "confidence": null
+    },
+    {
+      "name": "Ghee",
+      "quantity": null,
+      "unit": null,
+      "quantity_status": "not_observable",
+      "confidence": null
+    },
+    {
+      "name": "Full-cream milk",
+      "quantity": null,
+      "unit": null,
+      "quantity_status": "not_observable",
+      "confidence": null
+    },
+    {
+      "name": "Sugar",
+      "quantity": null,
+      "unit": null,
+      "quantity_status": "not_observable",
+      "confidence": null
+    },
+    {
+      "name": "Crushed green cardamom",
+      "quantity": null,
+      "unit": null,
+      "quantity_status": "not_observable",
+      "confidence": null
+    }
+  ],
+  "steps": [
+    {
+      "step_number": 1,
+      "start_time": 12.0,
+      "end_time": 18.0,
+      "original_speech": "Thoda sa ghee daal do.",
+      "instruction": "Add ghee to the pan.",
+      "visual_cue": null,
+      "quantity_status": "not_observable",
+      "speech_confidence": null,
+      "visual_confidence": null,
+      "alignment_confidence": null,
+      "evidence_frames": []
+    },
+    {
+      "step_number": 2,
+      "start_time": 24.0,
+      "end_time": 42.0,
+      "original_speech": "Ab gajar daal ke achhe se bhoon lo jab tak rang badal jaye.",
+      "instruction": "Add the grated carrots and sauté gently until their raw smell fades and the colour deepens.",
+      "visual_cue": null,
+      "quantity_status": "not_observable",
+      "speech_confidence": null,
+      "visual_confidence": null,
+      "alignment_confidence": null,
+      "evidence_frames": []
+    },
+    {
+      "step_number": 3,
+      "start_time": 55.0,
+      "end_time": 78.0,
+      "original_speech": "Doodh itna daalo ki gajar doob jaye, phir dheemi aanch par pakne do.",
+      "instruction": "Pour in enough milk to cover the carrots, then simmer on low heat while stirring occasionally until reduced.",
+      "visual_cue": null,
+      "quantity_status": "not_observable",
+      "speech_confidence": null,
+      "visual_confidence": null,
+      "alignment_confidence": null,
+      "evidence_frames": []
+    },
+    {
+      "step_number": 4,
+      "start_time": 92.0,
+      "end_time": 110.0,
+      "original_speech": "Andaaz se cheeni aur thodi si ilaichi daal do.",
+      "instruction": "Stir in sugar to taste along with crushed cardamom, and cook until the halwa comes together cleanly.",
+      "visual_cue": null,
+      "quantity_status": "not_observable",
+      "speech_confidence": null,
+      "visual_confidence": null,
+      "alignment_confidence": null,
+      "evidence_frames": []
+    }
+  ],
+  "warnings": [
+    "Demo mode active: this sample recipe (Dadi's Gajar Ka Halwa) is static fixture data and was not analysed from your uploaded recording.",
+    "Exact ingredient quantities could not be determined from this demonstration fixture and are marked not observable rather than estimated."
+  ]
+}
