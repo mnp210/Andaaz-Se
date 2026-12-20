@@ -171,7 +171,7 @@ class JobRepository:
         now_iso: str | None = None,
         resumable_stages: Collection[JobStage] = (),
     ) -> JobRecord | None:
-        """Atomically claim the oldest eligible queued job (or unleased resumable stage job) via UPDATE ... RETURNING."""
+        """Atomically claim the next eligible queued job, prioritizing fresh user jobs over old retries."""
         stage_values = tuple(dict.fromkeys(stage.value for stage in resumable_stages))
 
         def _op() -> JobRecord | None:
@@ -211,7 +211,7 @@ class JobRepository:
                                     AND attempt_count <= ?
                                     AND stage IN ({stage_placeholders})
                                   )
-                            ORDER BY created_at ASC, job_id ASC
+                            ORDER BY CASE WHEN attempt_count = 0 THEN 0 ELSE 1 END ASC, created_at DESC, job_id DESC
                             LIMIT 1
                         )
                           AND (
@@ -266,7 +266,7 @@ class JobRepository:
                             FROM jobs
                             WHERE status = ?
                               AND attempt_count < ?
-                            ORDER BY created_at ASC, job_id ASC
+                            ORDER BY CASE WHEN attempt_count = 0 THEN 0 ELSE 1 END ASC, created_at DESC, job_id DESC
                             LIMIT 1
                         )
                           AND status = ?

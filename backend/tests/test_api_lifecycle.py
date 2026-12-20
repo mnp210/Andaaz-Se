@@ -168,7 +168,7 @@ def test_complete_mock_processing_lifecycle_and_recipe_retrieval(
     recipe_json = recipe_res.json()
     validated = RecipeResponse.model_validate(recipe_json)
     assert validated.recipe_id == recipe_id
-    assert validated.video_url is None
+    assert validated.video_url == f"http://testserver/api/v1/media/videos/{video_id}/video"
     assert len(validated.ingredients) >= 3
     assert len(validated.steps) >= 2
     assert any("MOCK_MODE_NOTICE" in warning for warning in validated.warnings)

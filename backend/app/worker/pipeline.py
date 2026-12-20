@@ -3,6 +3,7 @@
 from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime
+import inspect
 import json
 import logging
 from pathlib import Path
@@ -549,11 +550,28 @@ class WorkerPipeline:
                 error_code="VISUAL_ANALYSIS_SERVICE_UNCONFIGURED",
             )
 
+        def _on_visual_batch_progress(completed: int, total: int) -> None:
+            if total <= 0:
+                return
+            # Advance smoothly across [70, 79] during multi-batch vision inference (80 emitted at stage end)
+            pct = min(79, max(70, 70 + int((completed / total) * 10)))
+            on_stage(JobStage.VISUAL_ANALYSIS, pct)
+
         try:
-            visual_doc = self._visual_analysis_service.analyze(
-                manifest=manifest,
-                storage=self._storage,
-            )
+            analyze_params = inspect.signature(
+                self._visual_analysis_service.analyze
+            ).parameters
+            if "on_batch_progress" in analyze_params:
+                visual_doc = self._visual_analysis_service.analyze(
+                    manifest=manifest,
+                    storage=self._storage,
+                    on_batch_progress=_on_visual_batch_progress,
+                )
+            else:
+                visual_doc = self._visual_analysis_service.analyze(
+                    manifest=manifest,
+                    storage=self._storage,
+                )
             store_and_verify_visual_analysis(
                 self._storage,
                 visual_doc,

@@ -1,5 +1,6 @@
 """Pydantic v2 schemas for normalized multimodal cooking visual analysis."""
 
+from pathlib import PurePosixPath
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -92,6 +93,44 @@ class VisualAnalysisDocument(BaseModel):
         return stripped
 
 
+def _normalize_frame_reference_key(raw_ref: str) -> str:
+    """Normalize harmless path/quote wrappers without ever inventing a frame identifier."""
+    cleaned = raw_ref.strip().strip('"').strip("'").replace("\\", "/")
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    cleaned = cleaned.lstrip("/")
+    return cleaned
+
+
+def _build_manifest_frame_lookup(
+    manifest_frames: list[ExtractedFrameArtifact],
+) -> tuple[dict[str, ExtractedFrameArtifact], dict[str, ExtractedFrameArtifact]]:
+    """Build exact storage_key map plus unambiguous alias map scoped strictly to supplied frames."""
+    exact_by_key: dict[str, ExtractedFrameArtifact] = {}
+    alias_candidates: dict[str, list[ExtractedFrameArtifact]] = {}
+
+    for frame in manifest_frames:
+        exact_by_key[frame.storage_key] = frame
+        normalized_key = _normalize_frame_reference_key(frame.storage_key)
+        basename = PurePosixPath(normalized_key).name
+        aliases = {normalized_key, frame.frame_id.strip()}
+        if basename:
+            aliases.add(basename)
+            stem = PurePosixPath(basename).stem
+            if stem:
+                aliases.add(stem)
+        for alias in aliases:
+            if alias:
+                alias_candidates.setdefault(alias, []).append(frame)
+
+    unambiguous_aliases = {
+        alias: frames[0]
+        for alias, frames in alias_candidates.items()
+        if len(frames) == 1
+    }
+    return exact_by_key, unambiguous_aliases
+
+
 def validate_observations_against_manifest(
     observations: list[VisualObservation],
     manifest_frames: list[ExtractedFrameArtifact],
@@ -99,8 +138,11 @@ def validate_observations_against_manifest(
     """Validate that every observation references real manifest frames and uses their original timestamps.
 
     Model-generated timestamps are never allowed to override the original manifest timestamps.
+    Harmless identifier variations (exact frame_id, unique filename, or slash/leading-slash normalization)
+    are mapped strictly to supplied manifest frames; unknown, placeholder, or out-of-batch references
+    are rejected. Duplicate references to the same manifest frame within one observation are deduplicated.
     """
-    frame_by_key = {frame.storage_key: frame for frame in manifest_frames}
+    exact_by_key, unambiguous_aliases = _build_manifest_frame_lookup(manifest_frames)
     validated: list[VisualObservation] = []
 
     for obs in observations:
@@ -110,12 +152,21 @@ def validate_observations_against_manifest(
             )
 
         canonical_evidence: list[VisualEvidenceFrame] = []
+        seen_keys: set[str] = set()
         for ev in obs.evidence_frames:
-            matched = frame_by_key.get(ev.frame_key)
+            matched = exact_by_key.get(ev.frame_key)
+            if matched is None:
+                normalized_ref = _normalize_frame_reference_key(ev.frame_key)
+                matched = exact_by_key.get(normalized_ref) or unambiguous_aliases.get(
+                    normalized_ref
+                )
             if matched is None:
                 raise ValueError(
                     f"Observation '{obs.observation_id}' references unknown frame_key '{ev.frame_key}'."
                 )
+            if matched.storage_key in seen_keys:
+                continue
+            seen_keys.add(matched.storage_key)
             # Enforce exact original-video timestamp from the manifest (never model-invented drift)
             canonical_evidence.append(
                 VisualEvidenceFrame(
@@ -124,7 +175,7 @@ def validate_observations_against_manifest(
                 )
             )
 
-        canonical_evidence.sort(key=lambda item: item.timestamp)
+        canonical_evidence.sort(key=lambda item: (item.timestamp, item.frame_key))
         ev_start = canonical_evidence[0].timestamp
         ev_end = canonical_evidence[-1].timestamp
 

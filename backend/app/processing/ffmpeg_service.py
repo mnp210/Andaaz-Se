@@ -269,9 +269,9 @@ class FFmpegMediaService:
         ffmpeg_path: str = "ffmpeg",
         ffprobe_path: str = "ffprobe",
         ffprobe_timeout_seconds: int = 30,
-        ffmpeg_timeout_seconds: int = 180,
+        ffmpeg_timeout_seconds: int = 300,
         max_video_mb: int = 200,
-        max_video_seconds: int = 300,
+        max_video_seconds: int = 600,
         audio_sample_rate: int = 16000,
         audio_channels: int = 1,
         require_audio_stream: bool = False,
@@ -542,8 +542,14 @@ class FFmpegMediaService:
                 error_code="VIDEO_SIZE_EXCEEDED",
             )
         if metadata.duration_seconds > self._max_video_seconds:
+            max_seconds = int(self._max_video_seconds)
+            minutes_suffix = (
+                f" ({max_seconds // 60} minutes)"
+                if max_seconds >= 60 and max_seconds % 60 == 0
+                else ""
+            )
             raise MediaValidationError(
-                f"Uploaded video exceeds the maximum allowed duration of {int(self._max_video_seconds)} seconds.",
+                f"Uploaded video exceeds the maximum allowed duration of {max_seconds} seconds{minutes_suffix}.",
                 error_code="VIDEO_DURATION_EXCEEDED",
             )
         if self._require_audio_stream and not metadata.has_audio:

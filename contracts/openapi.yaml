@@ -193,6 +193,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/media/videos/{video_id}/frames/{frame_id}.jpg:
+    get:
+      tags:
+      - media
+      summary: Get Evidence Frame
+      description: Serve a validated extracted evidence frame JPEG from local storage
+        without exposing disk paths.
+      operationId: get_evidence_frame_api_v1_media_videos__video_id__frames__frame_id__jpg_get
+      parameters:
+      - name: video_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Video Id
+      - name: frame_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Frame Id
+      responses:
+        '200':
+          description: Extracted evidence frame JPEG.
+          content:
+            application/json:
+              schema: {}
+            image/jpeg: {}
+        '422':
+          description: Request validation error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Frame not found or unavailable in active storage mode.
+  /api/v1/media/videos/{video_id}/video:
+    get:
+      tags:
+      - media
+      summary: Get Original Video
+      description: Serve an uploaded video by video_id from local storage with Range-request
+        support.
+      operationId: get_original_video_api_v1_media_videos__video_id__video_get
+      parameters:
+      - name: video_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Video Id
+      responses:
+        '200':
+          description: Original uploaded cooking video stream.
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Request validation error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '206':
+          description: Partial byte range video stream.
+        '404':
+          description: Video not found or unavailable in active storage mode.
 components:
   schemas:
     Body_upload_video_api_v1_videos_post:

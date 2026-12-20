@@ -15,7 +15,11 @@ import { ProcessingStatus } from "@/components/ProcessingStatus";
 import { useFileDrop } from "@/features/upload/use-file-drop";
 import { useRecipeProcessing } from "@/features/upload/use-recipe-processing";
 import { useVideoSelection } from "@/features/upload/use-video-selection";
-import { ACCEPTED_VIDEO_TYPES } from "@/features/upload/validate-video-file";
+import {
+  ACCEPTED_VIDEO_TYPES,
+  MAX_VIDEO_DURATION_MINUTES,
+  validateVideoDuration,
+} from "@/features/upload/validate-video-file";
 import { VideoPreview } from "@/features/upload/VideoPreview";
 import { isMockMode, type Recipe } from "@/lib/api";
 import { formatFileSize } from "@/lib/format-file-size";
@@ -69,6 +73,7 @@ function UploadPanelInner({
     state: processing,
     syncFilePresence,
     start,
+    retryProcessing,
     resumePolling,
     retryRecipeRetrieval,
     reset: resetProcessing,
@@ -117,8 +122,14 @@ function UploadPanelInner({
     setAnnouncement("Recording removed. You can choose another video.");
   };
 
+  const seconds = selected && duration?.url === selected.previewUrl ? duration.seconds : null;
+  const clock = seconds === null ? null : formatTime(seconds);
+  const spokenDuration = seconds === null ? null : describeDuration(seconds);
+  const durationValidation = seconds === null ? null : validateVideoDuration(seconds);
+  const isDurationExceeded = durationValidation !== null && !durationValidation.ok;
+
   const handlePreserveClick = () => {
-    if (!selected || isBusy) return;
+    if (!selected || isBusy || isDurationExceeded) return;
     setAnnouncement("Uploading your recording to preserve the recipe.");
     void start(selected.file);
   };
@@ -134,10 +145,6 @@ function UploadPanelInner({
     if (pendingFocus.current === "empty") chooseButtonRef.current?.focus();
     pendingFocus.current = null;
   }, [selected]);
-
-  const seconds = selected && duration?.url === selected.previewUrl ? duration.seconds : null;
-  const clock = seconds === null ? null : formatTime(seconds);
-  const spokenDuration = seconds === null ? null : describeDuration(seconds);
 
   const isProcessingStage =
     processing.phase === "starting" ||
@@ -242,26 +249,48 @@ function UploadPanelInner({
 
           {/* Primary action in Selected state */}
           {processing.phase === "selected" ? (
-            <div className="mx-2 mb-1 flex flex-col gap-3 rounded-md bg-paper-deep px-4 py-3.5 sm:mx-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <p className="text-[0.9rem] leading-relaxed text-ink-soft">
-                  Ready when you are. Make sure the cook and the pan are both in view.
-                </p>
-                {isMockMode ? (
-                  <p className="mt-1 text-[0.78rem] font-medium text-muted">
-                    Demo mode · Simulated processing
-                  </p>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                className="btn btn-solid shrink-0"
-                onClick={handlePreserveClick}
+            isDurationExceeded && durationValidation && !durationValidation.ok ? (
+              <div
+                role="alert"
+                className="mx-2 mb-1 flex items-start gap-3 rounded-md border border-danger/30 bg-danger-tint/85 px-4 py-3.5 text-ink sm:mx-3"
               >
-                Preserve this recipe
-                <IconArrowRight size={16} className="btn-arrow" />
-              </button>
-            </div>
+                <IconAlert size={18} className="mt-0.5 shrink-0 text-danger" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[0.9rem] font-semibold text-danger">
+                      Recording exceeds the {MAX_VIDEO_DURATION_MINUTES}-minute limit
+                    </p>
+                    <span className="rounded bg-paper/80 px-2 py-0.5 font-mono text-[0.72rem] text-ink-soft">
+                      {durationValidation.code}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[0.88rem] leading-relaxed text-ink-soft">
+                    {durationValidation.message}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="mx-2 mb-1 flex flex-col gap-3 rounded-md bg-paper-deep px-4 py-3.5 sm:mx-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-[0.9rem] leading-relaxed text-ink-soft">
+                    Ready when you are. Make sure the cook and the pan are both in view.
+                  </p>
+                  {isMockMode ? (
+                    <p className="mt-1 text-[0.78rem] font-medium text-muted">
+                      Demo mode · Simulated processing
+                    </p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-solid shrink-0"
+                  onClick={handlePreserveClick}
+                >
+                  Preserve this recipe
+                  <IconArrowRight size={16} className="btn-arrow" />
+                </button>
+              </div>
+            )
           ) : null}
 
           {/* File upload progress state (browser upload bytes, separate from backend processing %) */}
@@ -346,6 +375,9 @@ function UploadPanelInner({
               <ErrorState
                 error={processing.error}
                 onRetryUpload={handlePreserveClick}
+                onRetryProcessing={
+                  processing.videoId ? () => void retryProcessing() : handlePreserveClick
+                }
                 onResumePolling={() => void resumePolling()}
                 onRetryRecipe={() => void retryRecipeRetrieval()}
                 onStartOver={handleStartOverWithSameFile}
@@ -448,7 +480,7 @@ function UploadPanelInner({
             Choose a video
           </button>
           <p className="mt-5 text-[0.85rem] text-muted">
-            One video file at a time.
+            One video file at a time · Up to {MAX_VIDEO_DURATION_MINUTES} minutes.
             {isMockMode ? " Demo mode · Simulated processing." : ""}
           </p>
         </div>

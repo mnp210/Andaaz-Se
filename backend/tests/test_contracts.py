@@ -29,6 +29,8 @@ def test_openapi_yaml_is_synchronized_with_fastapi_app() -> None:
         "/api/v1/videos/{video_id}/process",
         "/api/v1/jobs/{job_id}",
         "/api/v1/recipes/{recipe_id}",
+        "/api/v1/media/videos/{video_id}/frames/{frame_id}.jpg",
+        "/api/v1/media/videos/{video_id}/video",
     }
     assert set(live_spec["paths"].keys()) == expected_paths
     assert persisted_spec == live_spec

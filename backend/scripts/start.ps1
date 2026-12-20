@@ -61,20 +61,83 @@ if ($null -ne $portInUse) {
     exit 1
 }
 
+function Resolve-CompatiblePython {
+    $candidates = @()
+    if ($null -ne (Get-Command py -ErrorAction SilentlyContinue)) {
+        $candidates += @(
+            @{ Exe = "py"; Args = @("-3.12") },
+            @{ Exe = "py"; Args = @("-3.11") },
+            @{ Exe = "py"; Args = @("-3.13") },
+            @{ Exe = "py"; Args = @("-3") }
+        )
+    }
+    if ($null -ne (Get-Command python -ErrorAction SilentlyContinue)) {
+        $candidates += @{ Exe = "python"; Args = @() }
+    }
+    foreach ($cand in $candidates) {
+        try {
+            $resolved = (& $cand.Exe @($cand.Args + @("-c", "import sys; assert sys.version_info >= (3, 11); print(sys.executable)")) 2>$null | Select-Object -First 1)
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($resolved)) {
+                $exePath = $resolved.Trim()
+                if (Test-Path -LiteralPath $exePath) {
+                    & $exePath -c "import sys; assert sys.version_info >= (3, 11)" *> $null
+                    if ($LASTEXITCODE -eq 0) { return $exePath }
+                }
+            }
+        } catch {}
+    }
+    return $null
+}
+
+function Test-VenvPythonHealthy {
+    param([string]$VenvDir, [string]$PythonPath)
+    if (-not (Test-Path -LiteralPath $PythonPath)) { return $false }
+    $cfgPath = Join-Path $VenvDir "pyvenv.cfg"
+    if (Test-Path -LiteralPath $cfgPath) {
+        foreach ($line in Get-Content -LiteralPath $cfgPath -ErrorAction SilentlyContinue) {
+            if ($line -match '^\s*(home|executable)\s*=\s*(.+)$') {
+                $refPath = $Matches[2].Trim().Trim('"')
+                if (-not [string]::IsNullOrWhiteSpace($refPath) -and -not (Test-Path -LiteralPath $refPath)) {
+                    return $false
+                }
+            }
+        }
+    }
+    try {
+        & $PythonPath -c "import sys; assert sys.version_info >= (3, 11)" *> $null
+        return ($LASTEXITCODE -eq 0)
+    } catch { return $false }
+}
+
 # 1. Ensure Python virtual environment & dependencies exist
-$VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
-if (-not (Test-Path $VenvPython)) {
-    Write-Host "[Andaaz Se] Creating Python virtual environment in backend\.venv ..." -ForegroundColor Cyan
+$VenvDir = Join-Path $BackendDir ".venv"
+$VenvPython = Join-Path $VenvDir "Scripts\python.exe"
+if (-not (Test-VenvPythonHealthy -VenvDir $VenvDir -PythonPath $VenvPython)) {
+    $DetectedPython = Resolve-CompatiblePython
+    if ($null -eq $DetectedPython) {
+        throw "Compatible Python 3.11+ (3.12 preferred) is not installed or not on PATH."
+    }
+    if (Test-Path -LiteralPath $VenvDir) {
+        Write-Host "[Andaaz Se] Existing backend\.venv is broken or points to a missing Python. Recreating..." -ForegroundColor Yellow
+        Remove-Item -LiteralPath $VenvDir -Recurse -Force
+    }
+    Write-Host "[Andaaz Se] Creating Python virtual environment in backend\.venv using $DetectedPython ..." -ForegroundColor Cyan
     Push-Location $BackendDir
     try {
-        if (Get-Command py -ErrorAction SilentlyContinue) {
-            & py -3.12 -m venv .venv
-        } else {
-            & python -m venv .venv
+        & $DetectedPython -m venv .venv
+        if ($LASTEXITCODE -ne 0 -or -not (Test-VenvPythonHealthy -VenvDir $VenvDir -PythonPath $VenvPython)) {
+            throw "Failed to create virtual environment."
         }
-        if ($LASTEXITCODE -ne 0) { throw "Failed to create virtual environment." }
+    } finally {
+        Pop-Location
+    }
+}
 
-        Write-Host "[Andaaz Se] Installing backend dependencies ..." -ForegroundColor Cyan
+& $VenvPython -c "import fastapi, uvicorn, pydantic_settings, httpx, faster_whisper, strands" *> $null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[Andaaz Se] Installing backend dependencies ..." -ForegroundColor Cyan
+    Push-Location $BackendDir
+    try {
         & $VenvPython -m pip install --upgrade pip
         & $VenvPython -m pip install -r requirements.txt
         if ($LASTEXITCODE -ne 0) { throw "Failed to install requirements.txt." }

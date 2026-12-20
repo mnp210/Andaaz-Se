@@ -13,6 +13,7 @@ const ERROR_TITLES: Record<ProcessingError["kind"], string> = {
 type ErrorStateProps = {
   error: ProcessingError;
   onRetryUpload?: () => void;
+  onRetryProcessing?: () => void;
   onResumePolling?: () => void;
   onRetryRecipe?: () => void;
   onStartOver: () => void;
@@ -22,6 +23,7 @@ type ErrorStateProps = {
 export function ErrorState({
   error,
   onRetryUpload,
+  onRetryProcessing,
   onResumePolling,
   onRetryRecipe,
   onStartOver,
@@ -68,8 +70,12 @@ export function ErrorState({
               </button>
             ) : null}
 
-            {error.kind === "backend_job" && onRetryUpload ? (
-              <button type="button" className="btn btn-solid" onClick={onRetryUpload}>
+            {error.kind === "backend_job" && (onRetryProcessing || onRetryUpload) ? (
+              <button
+                type="button"
+                className="btn btn-solid"
+                onClick={onRetryProcessing ?? onRetryUpload}
+              >
                 Try again
               </button>
             ) : null}

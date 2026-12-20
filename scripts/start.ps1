@@ -14,7 +14,10 @@ $ErrorActionPreference = "Stop"
 
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $BackendDir = Join-Path $ProjectRoot "backend"
-$FrontendDir = Join-Path $ProjectRoot "frontend"
+$FrontendDir = Join-Path $ProjectRoot "Frontend"
+if (-not (Test-Path $FrontendDir)) {
+    $FrontendDir = Join-Path $ProjectRoot "frontend"
+}
 $StateDir = Join-Path $ProjectRoot ".andaaz-se"
 $LogsDir = Join-Path $StateDir "logs"
 $PidFile = Join-Path $StateDir "pids.json"
@@ -141,14 +144,72 @@ if (Test-Path $PidFile) {
     }
 }
 
-# 3. Check required runtimes (Python and Node.js)
-$VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
-$HasVenvPython = Test-Path $VenvPython
-$HasPyLauncher = $null -ne (Get-Command py -ErrorAction SilentlyContinue)
-$HasSystemPython = $null -ne (Get-Command python -ErrorAction SilentlyContinue)
+function Resolve-CompatiblePython {
+    $candidates = @()
+    if ($null -ne (Get-Command py -ErrorAction SilentlyContinue)) {
+        $candidates += @(
+            @{ Exe = "py"; Args = @("-3.12") },
+            @{ Exe = "py"; Args = @("-3.11") },
+            @{ Exe = "py"; Args = @("-3.13") },
+            @{ Exe = "py"; Args = @("-3") }
+        )
+    }
+    if ($null -ne (Get-Command python -ErrorAction SilentlyContinue)) {
+        $candidates += @{ Exe = "python"; Args = @() }
+    }
 
-if (-not $HasVenvPython -and -not $HasPyLauncher -and -not $HasSystemPython) {
-    Write-Host "[ERROR] Python 3.12+ is not installed or not on PATH." -ForegroundColor Red
+    foreach ($cand in $candidates) {
+        try {
+            $resolved = (& $cand.Exe @($cand.Args + @("-c", "import sys; assert sys.version_info >= (3, 11); print(sys.executable)")) 2>$null | Select-Object -First 1)
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($resolved)) {
+                $exePath = $resolved.Trim()
+                if (Test-Path -LiteralPath $exePath) {
+                    & $exePath -c "import sys; assert sys.version_info >= (3, 11)" *> $null
+                    if ($LASTEXITCODE -eq 0) {
+                        return $exePath
+                    }
+                }
+            }
+        } catch {}
+    }
+    return $null
+}
+
+function Test-VenvPythonHealthy {
+    param(
+        [string]$VenvDir,
+        [string]$PythonPath
+    )
+    if (-not (Test-Path -LiteralPath $PythonPath)) { return $false }
+
+    $cfgPath = Join-Path $VenvDir "pyvenv.cfg"
+    if (Test-Path -LiteralPath $cfgPath) {
+        foreach ($line in Get-Content -LiteralPath $cfgPath -ErrorAction SilentlyContinue) {
+            if ($line -match '^\s*(home|executable)\s*=\s*(.+)$') {
+                $refPath = $Matches[2].Trim().Trim('"')
+                if (-not [string]::IsNullOrWhiteSpace($refPath) -and -not (Test-Path -LiteralPath $refPath)) {
+                    return $false
+                }
+            }
+        }
+    }
+
+    try {
+        & $PythonPath -c "import sys; assert sys.version_info >= (3, 11)" *> $null
+        return ($LASTEXITCODE -eq 0)
+    } catch {
+        return $false
+    }
+}
+
+# 3. Check required runtimes (Python and Node.js)
+$VenvDir = Join-Path $BackendDir ".venv"
+$VenvPython = Join-Path $VenvDir "Scripts\python.exe"
+$VenvHealthy = Test-VenvPythonHealthy -VenvDir $VenvDir -PythonPath $VenvPython
+$DetectedPython = if ($VenvHealthy) { $VenvPython } else { Resolve-CompatiblePython }
+
+if (-not $VenvHealthy -and $null -eq $DetectedPython) {
+    Write-Host "[ERROR] Compatible Python 3.11+ (3.12 preferred) is not installed or not on PATH." -ForegroundColor Red
     Write-Host "  Install Python 3.12 from https://www.python.org/downloads/ (or: winget install Python.Python.3.12)" -ForegroundColor Yellow
     exit 1
 }
@@ -181,18 +242,17 @@ if ($null -ne $frontendPortOwner) {
 }
 
 # 5. Ensure backend virtual environment and dependencies
-if (-not (Test-Path $VenvPython)) {
-    Write-Host "[Andaaz Se] Creating Python virtual environment in backend\.venv ..." -ForegroundColor Cyan
+if (-not $VenvHealthy) {
+    if (Test-Path -LiteralPath $VenvDir) {
+        Write-Host "[Andaaz Se] Existing backend\.venv references a missing or broken Python executable. Recreating safely..." -ForegroundColor Yellow
+        Remove-Item -LiteralPath $VenvDir -Recurse -Force
+    }
+    Write-Host "[Andaaz Se] Creating Python virtual environment in backend\.venv using $DetectedPython ..." -ForegroundColor Cyan
     Push-Location $BackendDir
     try {
-        if ($HasPyLauncher) {
-            & py -3.12 -m venv .venv
-            if ($LASTEXITCODE -ne 0) { & py -m venv .venv }
-        } else {
-            & python -m venv .venv
-        }
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $VenvPython)) {
-            throw "Failed to create Python virtual environment in backend\.venv."
+        & $DetectedPython -m venv .venv
+        if ($LASTEXITCODE -ne 0 -or -not (Test-VenvPythonHealthy -VenvDir $VenvDir -PythonPath $VenvPython)) {
+            throw "Failed to create a working Python virtual environment in backend\.venv using $DetectedPython."
         }
     } finally {
         Pop-Location
@@ -200,7 +260,7 @@ if (-not (Test-Path $VenvPython)) {
 }
 
 if (-not $SkipInstall) {
-    & $VenvPython -c "import fastapi, uvicorn, pydantic_settings" 2>$null
+    & $VenvPython -c "import fastapi, uvicorn, pydantic_settings, httpx, faster_whisper, strands" *> $null
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[Andaaz Se] Installing backend Python dependencies from requirements.txt ..." -ForegroundColor Cyan
         Push-Location $BackendDir
@@ -266,6 +326,30 @@ if (-not (Test-Path $FrontendEnvLocal)) {
 $EffectiveMode = if ($Mode -ne "") { $Mode } else { Get-EnvValue -FilePath $BackendEnv -Key "PIPELINE_MODE" -DefaultValue "mock" }
 if ($Mode -ne "") {
     $env:PIPELINE_MODE = $Mode
+}
+
+if ($EffectiveMode -eq "standard") {
+    $visProv = Get-EnvValue -FilePath $BackendEnv -Key "VISUAL_ANALYSIS_PROVIDER" -DefaultValue "mock"
+    $recProv = Get-EnvValue -FilePath $BackendEnv -Key "RECIPE_GENERATION_PROVIDER" -DefaultValue "mock"
+    if ($visProv -eq "ollama" -or $recProv -eq "ollama") {
+        $ollamaUrl = (Get-EnvValue -FilePath $BackendEnv -Key "OLLAMA_BASE_URL" -DefaultValue "http://localhost:11434").TrimEnd("/")
+        $visModel = Get-EnvValue -FilePath $BackendEnv -Key "OLLAMA_VISION_MODEL" -DefaultValue "qwen2.5vl:3b"
+        $txtModel = Get-EnvValue -FilePath $BackendEnv -Key "OLLAMA_TEXT_MODEL" -DefaultValue "qwen3:4b-instruct"
+        try {
+            $tagsResp = Invoke-RestMethod -Uri "$ollamaUrl/api/tags" -Method Get -TimeoutSec 2
+            $installedModels = @($tagsResp.models | ForEach-Object { $_.name })
+            Write-Host "[Andaaz Se] Ollama reachable at $ollamaUrl (vision=$visModel, text=$txtModel)" -ForegroundColor Green
+            if ($visProv -eq "ollama" -and $installedModels -notcontains $visModel) {
+                Write-Host "[WARNING] Configured OLLAMA_VISION_MODEL '$visModel' is not installed in Ollama." -ForegroundColor Yellow
+            }
+            if ($recProv -eq "ollama" -and $installedModels -notcontains $txtModel) {
+                Write-Host "[WARNING] Configured OLLAMA_TEXT_MODEL '$txtModel' is not installed in Ollama." -ForegroundColor Yellow
+            }
+        } catch {
+            Write-Host "[WARNING] Ollama is not reachable at $ollamaUrl (needed for standard mode)." -ForegroundColor Yellow
+            Write-Host "          Start Ollama ('ollama serve') before processing videos." -ForegroundColor Yellow
+        }
+    }
 }
 
 # If FrontendMode is "start", ensure .next build exists

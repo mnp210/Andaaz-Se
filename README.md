@@ -3,8 +3,8 @@
 **Andaaz Se — Every family recipe has an andaaz. Let's preserve it.**
 
 [![AWS Winter Hacks 2026](https://img.shields.io/badge/AWS%20Winter%20Hacks-2026-FF9900)](#aws-winter-hacks-2026)
-[![Backend tests](https://img.shields.io/badge/backend%20tests-145%20passed-brightgreen)](#testing)
-[![Frontend tests](https://img.shields.io/badge/frontend%20tests-99%20passed-brightgreen)](#testing)
+[![Backend tests](https://img.shields.io/badge/backend%20tests-155%20passed-brightgreen)](#testing)
+[![Frontend tests](https://img.shields.io/badge/frontend%20tests-104%20passed-brightgreen)](#testing)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](#requirements)
 [![Next.js](https://img.shields.io/badge/Next.js-16.5.3-black)](Frontend/package.json)
 
@@ -210,7 +210,7 @@ Faster-Whisper                  Ollama Visual Analysis
                     |
                     v
         Ollama Recipe Generation
-        (qwen2.5:3b)
+        (qwen3:4b-instruct)
                     |
                     v
         Pydantic + Evidence Validation
@@ -281,7 +281,7 @@ Implementation: `backend/app/services/ollama_ai.py` (`OllamaVisualAnalysisServic
 - HTTP errors are mapped to safe error codes (`OLLAMA_UNAVAILABLE`, `OLLAMA_MODEL_NOT_FOUND`,
   `OLLAMA_TIMEOUT`, `OLLAMA_BAD_REQUEST`, ...). A missing model returns a message telling the user
   to run `ollama pull <model>`. There is no automatic fallback to another provider.
-- Timeout and retries are controlled by `OLLAMA_TIMEOUT_SECONDS` (180) and `OLLAMA_MAX_RETRIES`
+- Timeout and retries are controlled by `OLLAMA_TIMEOUT_SECONDS` (480) and `OLLAMA_MAX_RETRIES`
   (2); context size by `OLLAMA_NUM_CTX` (8192).
 - The result is stored as `videos/{video_id}/visual_analysis.json` with
   `provider="ollama"` and `model_id="qwen2.5vl:3b"`.
@@ -294,7 +294,7 @@ Implementation: `backend/app/services/ollama_ai.py` (`OllamaRecipeGenerationServ
   bounded evidence payload (`build_evidence_prompt_payload`, limited by
   `BEDROCK_RECIPE_MAX_INPUT_CHARS`).
 - Calls the same Ollama `/api/chat` endpoint with `format=<strict JSON schema>`, `temperature=0.0`,
-  and the configured model **`qwen2.5:3b`** (`OLLAMA_TEXT_MODEL`). It is a different model from the
+  and the configured model **`qwen3:4b-instruct`** (`OLLAMA_TEXT_MODEL`). It is a different model from the
   vision model above.
 - The prompt requires every ingredient and step to cite real source segment indices and/or
   observation IDs, keeps the original spoken instruction (`original_speech`) for each step, and
@@ -378,7 +378,7 @@ See [docs/AWS_HANDOVER.md](docs/AWS_HANDOVER.md), [docs/AWS_SETUP.md](docs/AWS_S
 | Worker | Standalone Python process, SQLite WAL job queue |
 | Database | SQLite (`backend/andaaz_se.db`) |
 | Media | FFmpeg / ffprobe (FLAC audio, JPEG frames, manifest) |
-| Local AI | faster-whisper (CTranslate2), Ollama (`qwen2.5vl:3b`, `qwen2.5:3b`) |
+| Local AI | faster-whisper (CTranslate2), Ollama (`qwen2.5vl:3b`, `qwen3:4b-instruct`) |
 | Orchestration | `strands-agents` SDK with `DeterministicPipelineModel` |
 | AWS (prepared) | boto3: S3, Amazon Transcribe, Amazon Bedrock Runtime |
 | Tests | pytest (backend), Vitest (frontend), Moto for S3 mocks |
@@ -403,14 +403,14 @@ Andaaz Se/
 │   ├── docs/                     # Frontend architecture and contract notes
 │   └── .env.example              # Public frontend env template
 ├── backend/                      # FastAPI API + independent SQLite worker
-│   ├── app/api/                  # Route handlers (health, videos, jobs, recipes)
+│   ├── app/api/                  # Route handlers (health, videos, jobs, recipes, media)
 │   ├── app/services/             # AI providers, storage, alignment, orchestration
 │   ├── app/processing/           # FFmpeg/ffprobe media service
 │   ├── app/worker/               # Worker runner, pipeline, CLI entrypoint
 │   ├── app/repositories/         # SQLite repositories
 │   ├── app/schemas/              # Pydantic models and validators
 │   ├── scripts/                  # Local AI benchmark, start/stop helpers
-│   ├── tests/                    # pytest suite (145 tests)
+│   ├── tests/                    # pytest suite (155 tests)
 │   └── .env.example              # Backend env template (placeholders only)
 ├── contracts/                    # OpenAPI 3.1 spec, recipe JSON Schema, response examples
 └── docs/                         # Architecture decisions, AWS guides, development reports
@@ -484,7 +484,7 @@ LOCAL_WHISPER_COMPUTE_TYPE=int8
 
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_VISION_MODEL=qwen2.5vl:3b
-OLLAMA_TEXT_MODEL=qwen2.5:3b
+OLLAMA_TEXT_MODEL=qwen3:4b-instruct
 OLLAMA_MAX_FRAMES_PER_REQUEST=4
 OLLAMA_NUM_CTX=8192
 OLLAMA_KEEP_ALIVE=0s
@@ -567,7 +567,7 @@ Andaaz Se uses two Ollama models:
 | Role | Environment variable | Default model |
 |---|---|---|
 | Visual analysis of cooking frames | `OLLAMA_VISION_MODEL` | `qwen2.5vl:3b` |
-| Evidence-grounded recipe generation | `OLLAMA_TEXT_MODEL` | `qwen2.5:3b` |
+| Evidence-grounded recipe generation | `OLLAMA_TEXT_MODEL` | `qwen3:4b-instruct` |
 
 These are **different models**. The vision model must support image input.
 
@@ -587,7 +587,7 @@ Pull both models (the names must match your `.env` values):
 
 ```powershell
 ollama pull qwen2.5vl:3b
-ollama pull qwen2.5:3b
+ollama pull qwen3:4b-instruct
 ollama list
 ```
 
@@ -595,7 +595,7 @@ Verify the HTTP API used by the services:
 
 ```powershell
 curl.exe -X POST http://localhost:11434/api/chat `
-  -d '{"model":"qwen2.5:3b","stream":false,"messages":[{"role":"user","content":"Reply with the word ok"}]}'
+  -d '{"model":"qwen3:4b-instruct","stream":false,"messages":[{"role":"user","content":"Reply with the word ok"}]}'
 ```
 
 Relevant settings (see `backend/.env.example`):
@@ -604,10 +604,10 @@ Relevant settings (see `backend/.env.example`):
 |---|---|---|
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server base URL |
 | `OLLAMA_VISION_MODEL` | `qwen2.5vl:3b` | Model for `OllamaVisualAnalysisService` |
-| `OLLAMA_TEXT_MODEL` | `qwen2.5:3b` | Model for `OllamaRecipeGenerationService` |
+| `OLLAMA_TEXT_MODEL` | `qwen3:4b-instruct` | Model for `OllamaRecipeGenerationService` |
 | `OLLAMA_MAX_FRAMES_PER_REQUEST` | `4` | Frames per vision request |
 | `OLLAMA_MAX_IMAGE_BYTES` | `3500000` | Max size of one frame image |
-| `OLLAMA_TIMEOUT_SECONDS` | `180` | Per-request timeout |
+| `OLLAMA_TIMEOUT_SECONDS` | `480` | Per-request timeout |
 | `OLLAMA_MAX_RETRIES` | `2` | Attempts for timeouts / 5xx responses |
 | `OLLAMA_KEEP_ALIVE` | `0s` | Unload the model after each request (saves VRAM) |
 | `OLLAMA_NUM_CTX` | `8192` | Context window passed to Ollama |
@@ -645,7 +645,7 @@ files are git-ignored.
 | `DATABASE_URL` | `sqlite:///./andaaz_se.db` | SQLite database path |
 | `MEDIA_DIR` | `./media` | Local storage directory |
 | `STORAGE_BACKEND` | `local` | `local` or `s3` |
-| `MAX_VIDEO_MB` / `MAX_VIDEO_SECONDS` | `200` / `300` | Upload limits |
+| `MAX_VIDEO_MB` / `MAX_VIDEO_SECONDS` | `200` / `600` | Upload limits (up to 10 minutes) |
 | `WORKER_POLL_INTERVAL` / `WORKER_MAX_ATTEMPTS` / `WORKER_HEARTBEAT_INTERVAL` | `1.0` / `3` / `5.0` | Worker scheduling |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | `ffmpeg` / `ffprobe` | Media tool paths |
 | `AUDIO_SAMPLE_RATE` / `AUDIO_CHANNELS` | `16000` / `1` | Extracted audio format |
@@ -683,6 +683,8 @@ Base prefix: `/api/v1` (OpenAPI spec in `contracts/openapi.yaml`).
 | `POST` | `/api/v1/videos/{video_id}/process` | Enqueue (or return the existing) processing job |
 | `GET` | `/api/v1/jobs/{job_id}` | Job status, stage, progress, and errors |
 | `GET` | `/api/v1/recipes/{recipe_id}` | Validated recipe with evidence, video URL and frame URLs |
+| `GET` | `/api/v1/media/videos/{video_id}/frames/{frame_id}.jpg` | Serve validated extracted evidence frame JPEG from local storage |
+| `GET` | `/api/v1/media/videos/{video_id}/video` | Serve uploaded video from local storage with HTTP Range support |
 
 Errors use a consistent envelope: `{"error": {"code": "...", "message": "..."}}`.
 
@@ -699,7 +701,7 @@ transports and the deterministic mock providers.
 .\.venv\Scripts\python.exe -m pytest -q -rs
 ```
 
-Current result: **145 passed** (Python 3.11.9, FFmpeg available on the test machine).
+Current result: **155 passed** (FFmpeg available on the test machine).
 
 ### Frontend (from `Frontend/`)
 
@@ -710,7 +712,7 @@ npm test
 npm run build
 ```
 
-Current result: typecheck passes, lint passes, **9 test files / 99 tests passed**, production
+Current result: typecheck passes, lint passes, **10 test files / 104 tests passed**, production
 build succeeds (Next.js 16.5.3).
 
 ### Local AI benchmark (optional, requires Ollama + models)
@@ -726,7 +728,7 @@ cd backend
 
 - **Ollama models are not bundled.** Install Ollama and pull both models before using the local AI
   providers.
-- **Small local models are slow and imperfect.** `qwen2.5vl:3b` and `qwen2.5:3b` can miss visual
+- **Small local models are slow and imperfect.** `qwen2.5vl:3b` and `qwen3:4b-instruct` can miss visual
   details or produce schema-invalid JSON; invalid output fails the job by design.
 - **Hindi/Hinglish accuracy is not benchmarked.** Code-switching and kitchen noise reduce accuracy.
 - **Single-host design.** SQLite WAL and local disk assume one API instance and one worker.

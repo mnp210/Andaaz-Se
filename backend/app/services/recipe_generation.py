@@ -262,6 +262,21 @@ def build_evidence_prompt_payload(
         }
         for obs in sorted(visual_analysis.observations, key=lambda o: (o.start_time, o.observation_id))
     ]
+    aligned_links = [
+        {
+            "segment_index": entry.segment_index,
+            "observation_ids": [m.observation_id for m in entry.matched_observations],
+            **(
+                {
+                    "is_uncertain": True,
+                    "uncertainty_reasons": list(entry.uncertainty_reasons),
+                }
+                if entry.is_uncertain
+                else {}
+            ),
+        }
+        for entry in alignment.aligned_segments
+    ]
     contradictions = detect_evidence_contradictions(transcript, visual_analysis, alignment)
     return {
         "video_id": transcript.video_id,
@@ -269,14 +284,14 @@ def build_evidence_prompt_payload(
         "is_silent": transcript.is_silent,
         "transcript_segments": seg_payloads,
         "visual_observations": obs_payloads,
-        "aligned_segments": [
-            entry.model_dump(mode="python") for entry in alignment.aligned_segments
-        ],
+        "aligned_segments": aligned_links,
         "unmatched_transcript_segments": [
-            u.model_dump(mode="python") for u in alignment.unmatched_transcript_segments
+            {"segment_index": u.segment_index, "reason": u.reason}
+            for u in alignment.unmatched_transcript_segments
         ],
         "unmatched_visual_observations": [
-            u.model_dump(mode="python") for u in alignment.unmatched_visual_observations
+            {"observation_id": u.observation_id, "reason": u.reason}
+            for u in alignment.unmatched_visual_observations
         ],
         "alignment_warnings": alignment.warnings,
         "detected_contradictions": contradictions,

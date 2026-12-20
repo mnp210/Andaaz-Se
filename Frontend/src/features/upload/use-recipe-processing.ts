@@ -557,6 +557,29 @@ export class RecipeProcessingController {
     }
   }
 
+  /** Retries processing for an already-uploaded video_id so completed backend stages are reused. */
+  async retryProcessing(): Promise<void> {
+    const videoId = this.state.videoId;
+    if (this.destroyed || !videoId || isActivePhase(this.state.phase)) {
+      return;
+    }
+
+    this.cancelInFlight();
+    const token = this.runId;
+
+    this.setState({
+      ...this.state,
+      phase: "starting",
+      uploadProgress: null,
+      jobId: null,
+      job: null,
+      error: null,
+      pollWarning: null,
+    });
+
+    await this.submitProcessingJob(videoId, token);
+  }
+
   /** Retries GET /api/v1/recipes/{recipe_id} without re-uploading or restarting processing. */
   async retryRecipeRetrieval(): Promise<void> {
     const recipeId = this.state.recipeId;
@@ -616,6 +639,10 @@ export function useRecipeProcessing(
     return controller.resumePolling();
   }, [controller]);
 
+  const retryProcessing = useCallback(() => {
+    return controller.retryProcessing();
+  }, [controller]);
+
   const retryRecipeRetrieval = useCallback(() => {
     return controller.retryRecipeRetrieval();
   }, [controller]);
@@ -631,6 +658,7 @@ export function useRecipeProcessing(
     state,
     syncFilePresence,
     start,
+    retryProcessing,
     resumePolling,
     retryRecipeRetrieval,
     reset,

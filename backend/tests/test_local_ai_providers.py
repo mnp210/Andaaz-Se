@@ -396,6 +396,251 @@ def test_ollama_visual_analysis_batching_validation_and_errors(tmp_path: Path) -
     assert down_exc.value.error_code == "OLLAMA_UNAVAILABLE"
 
 
+def test_ollama_visual_batch_schema_constrains_frame_keys_and_corrective_retry_recovers(
+    tmp_path: Path,
+) -> None:
+    """Reproduces the qwen2.5vl:3b placeholder/unknown frame failure and verifies bounded corrective retry."""
+    storage = LocalVideoStorage(tmp_path / "media")
+    manifest = _build_manifest_with_frames(storage, tmp_path, "vid_retry01")
+    f0, f1, f2 = manifest.frames
+    captured_requests: list[dict[str, Any]] = []
+    call_count = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_count
+        call_count += 1
+        body = json.loads(request.content.decode("utf-8"))
+        captured_requests.append(body)
+
+        if call_count == 1:
+            # Exact failure reproduced from qwen2.5vl:3b on Batch 9: literal template placeholders
+            content = json.dumps(
+                {
+                    "observations": [
+                        {
+                            "observation_id": "obs_001",
+                            "start_time": 0.5,
+                            "end_time": 2.5,
+                            "action": "stirring",
+                            "description": "...",
+                            "visible_ingredients": ["..."],
+                            "visible_utensils": ["..."],
+                            "visual_confidence": None,
+                            "evidence_frames": [
+                                {
+                                    "timestamp": 0.5,
+                                    "frame_key": "videos/.../frames/frame_....jpg",
+                                }
+                            ],
+                        }
+                    ],
+                    "warnings": ["..."],
+                }
+            )
+            return httpx.Response(200, json={"done_reason": "stop", "message": {"content": content}})
+
+        # Corrective retry returns valid frame references (including duplicate + frame_id alias)
+        content = json.dumps(
+            {
+                "observations": [
+                    {
+                        "observation_id": "obs_001",
+                        "start_time": 99.0,  # deliberately drifted -> must anchor to manifest
+                        "end_time": 100.0,
+                        "action": "pouring",
+                        "description": "Pouring milk into a glass bowl.",
+                        "visible_ingredients": ["milk"],
+                        "visible_utensils": ["glass bowl"],
+                        "visual_confidence": None,
+                        "evidence_frames": [
+                            {"timestamp": 99.0, "frame_key": f0.frame_id},
+                            {"timestamp": 99.5, "frame_key": f0.storage_key},  # duplicate -> deduplicated
+                            {"timestamp": 100.0, "frame_key": f"/{f1.storage_key}"},  # leading slash -> normalized
+                        ],
+                    }
+                ],
+                "warnings": [],
+            }
+        )
+        return httpx.Response(200, json={"done_reason": "stop", "message": {"content": content}})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    svc = OllamaVisualAnalysisService(
+        max_frames_per_request=3,
+        http_client=client,
+    )
+    doc = svc.analyze(manifest=manifest, storage=storage)
+
+    assert call_count == 2  # initial attempt + 1 bounded corrective retry
+    # Strict batch JSON schema constrains frame_key enum to exact supplied storage_keys
+    schema = captured_requests[0]["format"]
+    assert isinstance(schema, dict)
+    frame_key_enum = (
+        schema["properties"]["observations"]["items"]["properties"]["evidence_frames"]["items"]
+        ["properties"]["frame_key"]["enum"]
+    )
+    assert frame_key_enum == [f0.storage_key, f1.storage_key, f2.storage_key]
+
+    # Retry prompt explicitly includes validation feedback and authoritative batch frame keys
+    retry_prompt = captured_requests[1]["messages"][1]["content"]
+    assert f0.storage_key in retry_prompt
+    assert f1.storage_key in retry_prompt
+    assert f2.storage_key in retry_prompt
+    assert "failed strict manifest validation" in retry_prompt
+
+    # Normalized, deduplicated, and anchored to exact original manifest timestamps
+    assert len(doc.observations) == 1
+    obs = doc.observations[0]
+    assert obs.start_time == f0.timestamp_seconds
+    assert obs.end_time == f1.timestamp_seconds
+    assert [(ef.frame_key, ef.timestamp) for ef in obs.evidence_frames] == [
+        (f0.storage_key, f0.timestamp_seconds),
+        (f1.storage_key, f1.timestamp_seconds),
+    ]
+
+
+def test_ollama_visual_rejects_cross_batch_missing_placeholder_and_accepts_empty_observations(
+    tmp_path: Path,
+) -> None:
+    """Verifies strict rejection of cross-batch/missing/placeholder frames and valid empty observations."""
+    storage = LocalVideoStorage(tmp_path / "media")
+    manifest = _build_manifest_with_frames(storage, tmp_path, "vid_strict01")
+    f0, _f1, _f2 = manifest.frames
+
+    # 1. Cross-batch frame reference (batch 2 cites f0 from batch 1) -> strictly rejected
+    batch_num = 0
+
+    def cross_batch_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal batch_num
+        batch_num += 1
+        # Batch 1 succeeds with f0; Batch 2 (attempts 1 & retry) cites f0 which is NOT in batch 2
+        content = json.dumps(
+            {
+                "observations": [
+                    {
+                        "observation_id": "obs_001",
+                        "start_time": 0.5,
+                        "end_time": 0.5,
+                        "action": "stirring",
+                        "description": "Stirring mixture in pan.",
+                        "visible_ingredients": [],
+                        "visible_utensils": ["pan"],
+                        "visual_confidence": None,
+                        "evidence_frames": [{"timestamp": 0.5, "frame_key": f0.storage_key}],
+                    }
+                ],
+                "warnings": [],
+            }
+        )
+        return httpx.Response(200, json={"done_reason": "stop", "message": {"content": content}})
+
+    with pytest.raises(VisualAnalysisMalformedOutputError):
+        OllamaVisualAnalysisService(
+            max_frames_per_request=2,  # batch 1 = [f0, f1], batch 2 = [f2]
+            http_client=httpx.Client(transport=httpx.MockTransport(cross_batch_handler)),
+        ).analyze(manifest=manifest, storage=storage)
+    assert batch_num == 3  # batch 1 ok (1) + batch 2 initial (2) + batch 2 bounded retry (3)
+
+    # 2. Missing evidence_frames -> rejected after bounded corrective retry
+    missing_ev_calls = 0
+
+    def missing_ev_handler(_req: httpx.Request) -> httpx.Response:
+        nonlocal missing_ev_calls
+        missing_ev_calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "done_reason": "stop",
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "observations": [
+                                {
+                                    "observation_id": "obs_001",
+                                    "start_time": 0.5,
+                                    "end_time": 0.5,
+                                    "action": "stirring",
+                                    "description": "Stirring in pan.",
+                                    "evidence_frames": [],
+                                }
+                            ],
+                            "warnings": [],
+                        }
+                    )
+                },
+            },
+        )
+
+    with pytest.raises(VisualAnalysisMalformedOutputError):
+        OllamaVisualAnalysisService(
+            max_frames_per_request=3,
+            http_client=httpx.Client(transport=httpx.MockTransport(missing_ev_handler)),
+        ).analyze(manifest=manifest, storage=storage)
+    assert missing_ev_calls == 2
+
+    # 3. Placeholder description ("...") even with valid frame_key -> rejected
+    placeholder_client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _req: httpx.Response(
+                200,
+                json={
+                    "done_reason": "stop",
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "observations": [
+                                    {
+                                        "observation_id": "obs_001",
+                                        "start_time": 0.5,
+                                        "end_time": 0.5,
+                                        "action": "stirring",
+                                        "description": "...",
+                                        "evidence_frames": [
+                                            {"timestamp": 0.5, "frame_key": f0.storage_key}
+                                        ],
+                                    }
+                                ],
+                                "warnings": [],
+                            }
+                        )
+                    },
+                },
+            )
+        )
+    )
+    with pytest.raises(VisualAnalysisMalformedOutputError):
+        OllamaVisualAnalysisService(
+            max_frames_per_request=3,
+            http_client=placeholder_client,
+        ).analyze(manifest=manifest, storage=storage)
+
+    # 4. Valid empty observations (e.g. title card / no visible cooking action) -> accepted
+    empty_client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _req: httpx.Response(
+                200,
+                json={
+                    "done_reason": "stop",
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "observations": [],
+                                "warnings": ["No cooking action visible in these frames."],
+                            }
+                        )
+                    },
+                },
+            )
+        )
+    )
+    empty_doc = OllamaVisualAnalysisService(
+        max_frames_per_request=3,
+        http_client=empty_client,
+    ).analyze(manifest=manifest, storage=storage)
+    assert empty_doc.observations == []
+    assert empty_doc.warnings == ["No cooking action visible in these frames."]
+
+
 def test_ollama_recipe_generation_strict_validation_and_rejection(tmp_path: Path) -> None:
     storage = LocalVideoStorage(tmp_path / "media")
     manifest = _build_manifest_with_frames(storage, tmp_path, "vid_rec01")
@@ -892,3 +1137,411 @@ def test_worker_no_silent_fallback_retry_and_artifact_reuse_with_local_providers
     assert final_job.recipe_id is not None
     # Persisted transcript.json was reused on retry (zero duplicate Whisper work)
     assert whisper_calls == 1
+
+
+def test_ollama_visual_batch_progress_and_recipe_context_overflow_recovery(
+    tmp_path: Path,
+) -> None:
+    """Verifies incremental visual batch progress reporting and dynamic num_ctx overflow recovery."""
+    storage = LocalVideoStorage(tmp_path / "media")
+    manifest = _build_manifest_with_frames(storage, tmp_path, "vid_ctx01")
+    f0 = manifest.frames[0]
+
+    # 1. Visual batch progress callback fires after each batch (3 frames, batch size 2 -> 2 callbacks)
+    progress_events: list[tuple[int, int]] = []
+
+    def vis_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        prompt = body["messages"][1]["content"]
+        first_line = [ln for ln in prompt.splitlines() if "frame_key=" in ln][0]
+        frame_key = first_line.split("frame_key=")[1].split(" |")[0].strip()
+        return httpx.Response(
+            200,
+            json={
+                "done_reason": "stop",
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "observations": [
+                                {
+                                    "observation_id": "obs_1",
+                                    "start_time": 0.5,
+                                    "end_time": 0.5,
+                                    "action": "stirring",
+                                    "description": "Stirring milk in pan.",
+                                    "visible_ingredients": ["milk"],
+                                    "visible_utensils": ["pan"],
+                                    "visual_confidence": None,
+                                    "evidence_frames": [{"timestamp": 0.5, "frame_key": frame_key}],
+                                }
+                            ],
+                            "warnings": [],
+                        }
+                    )
+                },
+            },
+        )
+
+    vis_svc = OllamaVisualAnalysisService(
+        max_frames_per_request=2,
+        http_client=httpx.Client(transport=httpx.MockTransport(vis_handler)),
+    )
+    visual = vis_svc.analyze(
+        manifest=manifest,
+        storage=storage,
+        on_batch_progress=lambda done, total: progress_events.append((done, total)),
+    )
+    assert progress_events == [(1, 2), (2, 2)]
+
+    # 2. Recipe generation dynamically sizes num_ctx and recovers from HTTP 400 context overflow
+    transcript = TranscriptDocument(
+        video_id="vid_ctx01",
+        language_code="hi-IN",
+        transcript_text="",
+        is_silent=True,
+        items=[],
+        segments=[],
+        provider="local_whisper",
+        completed_at=datetime.now(UTC).isoformat(),
+    )
+    alignment = DeterministicAlignmentService().align(
+        transcript=transcript,
+        visual_analysis=visual,
+    )
+    seen_num_ctx: list[int] = []
+
+    def ctx_overflow_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        seen_num_ctx.append(int(body["options"]["num_ctx"]))
+        if len(seen_num_ctx) == 1:
+            return httpx.Response(
+                400,
+                json={
+                    "error": "request (10260 tokens) exceeds the available context size (8192 tokens), try increasing it"
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "done_reason": "stop",
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "title": "Simple Milk Dessert",
+                            "summary": "Visual-only milk preparation.",
+                            "ingredients": [
+                                {
+                                    "name": "milk",
+                                    "quantity": None,
+                                    "unit": None,
+                                    "quantity_status": "visual_only_unquantified",
+                                    "confidence": None,
+                                    "source_segment_indices": [],
+                                    "source_observation_ids": ["obs_001"],
+                                }
+                            ],
+                            "steps": [
+                                {
+                                    "step_number": 1,
+                                    "instruction": "Stir milk in the pan.",
+                                    "start_time": f0.timestamp_seconds,
+                                    "end_time": f0.timestamp_seconds,
+                                    "original_speech": None,
+                                    "visual_cue": "Stirring milk in pan.",
+                                    "speech_confidence": None,
+                                    "visual_confidence": None,
+                                    "alignment_confidence": None,
+                                    "source_segment_indices": [],
+                                    "source_observation_ids": ["obs_001"],
+                                    "evidence_frame_keys": [f0.storage_key],
+                                    "has_contradiction": False,
+                                }
+                            ],
+                            "warnings": [
+                                "No spoken audio detected; ingredient quantities could not be observed visually."
+                            ],
+                        }
+                    )
+                },
+            },
+        )
+
+    rec_svc = OllamaRecipeGenerationService(
+        num_ctx=8192,
+        max_retries=2,
+        http_client=httpx.Client(transport=httpx.MockTransport(ctx_overflow_handler)),
+    )
+    recipe = rec_svc.generate(
+        recipe_id="rcp_ctx01",
+        transcript=transcript,
+        visual_analysis=visual,
+        alignment=alignment,
+    )
+    assert recipe.recipe_id == "rcp_ctx01"
+    assert len(seen_num_ctx) == 2
+    assert seen_num_ctx[0] == 8192
+    assert seen_num_ctx[1] >= 12288  # automatically expanded to fit 10260 + 2048 headroom
+
+
+def test_ollama_recipe_safe_source_grounding_prose_unwrap_and_strict_rejections(
+    tmp_path: Path,
+) -> None:
+    """Reproduces the exact vid_791d2af06ed744b2 digit-drop end_time slip while keeping anti-fabrication strict."""
+    storage = LocalVideoStorage(tmp_path / "media")
+    manifest = _build_manifest_with_frames(storage, tmp_path, "vid_ground01")
+    f0, f1, f2 = manifest.frames
+    now = datetime.now(UTC).isoformat()
+
+    transcript = TranscriptDocument(
+        video_id="vid_ground01",
+        language_code="en-IN",
+        transcript_text="",
+        is_silent=True,
+        items=[],
+        segments=[],
+        provider="local_whisper",
+        completed_at=now,
+    )
+    visual = VisualAnalysisDocument(
+        video_id="vid_ground01",
+        provider="ollama",
+        model_id="qwen2.5vl:3b",
+        created_at=now,
+        observations=[
+            {
+                "observation_id": "obs_001",
+                "start_time": f0.timestamp_seconds,
+                "end_time": f1.timestamp_seconds,
+                "action": "pouring",
+                "description": "Pouring milk into pan.",
+                "visible_ingredients": ["milk"],
+                "visible_utensils": ["pan"],
+                "visual_confidence": 0.9,
+                "evidence_frames": [
+                    {"timestamp": f0.timestamp_seconds, "frame_key": f0.storage_key},
+                    {"timestamp": f1.timestamp_seconds, "frame_key": f1.storage_key},
+                ],
+            },
+            {
+                "observation_id": "obs_002",
+                "start_time": f2.timestamp_seconds,
+                "end_time": f2.timestamp_seconds,
+                "action": "garnishing",
+                "description": "Sprinkling roasted peanuts on dessert.",
+                "visible_ingredients": ["roasted peanuts"],
+                "visible_utensils": ["glass"],
+                "visual_confidence": None,
+                "evidence_frames": [
+                    {"timestamp": f2.timestamp_seconds, "frame_key": f2.storage_key},
+                ],
+            },
+        ],
+    )
+    alignment = DeterministicAlignmentService().align(
+        transcript=transcript,
+        visual_analysis=visual,
+    )
+
+    # 1. Digit-drop end_time (< start_time) + confidence averaging slip + surrounding prose -> safely grounded
+    drifted_but_cited = {
+        "title": "Simple Milk Dessert",
+        "language": "en-IN",
+        "summary": "Pour milk and garnish with peanuts.",
+        "ingredients": [
+            {
+                "name": "milk",
+                "quantity": None,
+                "unit": None,
+                "quantity_status": "visual_only_unquantified",
+                "confidence": 1.0,  # source obs_001 has real 0.9 -> snaps to 0.9
+                "source_segment_indices": [],
+                "source_observation_ids": ["obs_001"],
+            }
+        ],
+        "steps": [
+            {
+                "step_number": 1,
+                "start_time": f1.timestamp_seconds,
+                "end_time": 0.1,  # digit-drop typo (< start_time) on verified obs_001
+                "original_speech": None,
+                "instruction": "Pour milk into the pan.",
+                "visual_cue": "Pouring milk into pan.",
+                "quantity_status": "visual_only_unquantified",
+                "speech_confidence": None,
+                "visual_confidence": 1.0,  # source obs_001 has real 0.9 -> snaps to 0.9
+                "alignment_confidence": None,
+                "source_segment_indices": [],
+                "source_observation_ids": ["obs_001"],
+                "evidence_frame_keys": [f2.storage_key],  # valid manifest frame from obs_002 -> realigns to obs_001
+                "has_contradiction": False,
+            }
+        ],
+        "warnings": ["No spoken audio detected; quantities are unobservable."],
+    }
+    prose_wrapped = "Here is the structured recipe JSON:\n" + json.dumps(drifted_but_cited) + "\nDone."
+    ok_client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _req: httpx.Response(
+                200,
+                json={"done_reason": "stop", "message": {"content": prose_wrapped}},
+            )
+        )
+    )
+    recipe = OllamaRecipeGenerationService(http_client=ok_client).generate(
+        recipe_id="rcp_ground01",
+        transcript=transcript,
+        visual_analysis=visual,
+        alignment=alignment,
+    )
+    assert recipe.steps[0].start_time == f0.timestamp_seconds
+    assert recipe.steps[0].end_time == f1.timestamp_seconds
+    assert recipe.steps[0].visual_confidence == 0.9
+    assert [ef.timestamp for ef in recipe.steps[0].evidence_frames] == [
+        f0.timestamp_seconds,
+        f1.timestamp_seconds,
+    ]
+
+    # 1b. Empty evidence_frame_keys + compact prompt -> hydrates verified frames from cited obs
+    captured_recipe_bodies: list[dict[str, Any]] = []
+    empty_fk_draft = json.loads(json.dumps(drifted_but_cited))
+    empty_fk_draft["steps"][0]["evidence_frame_keys"] = []
+
+    def empty_fk_handler(request: httpx.Request) -> httpx.Response:
+        captured_recipe_bodies.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={"done_reason": "stop", "message": {"content": json.dumps(empty_fk_draft)}},
+        )
+
+    hydrated_recipe = OllamaRecipeGenerationService(
+        http_client=httpx.Client(transport=httpx.MockTransport(empty_fk_handler))
+    ).generate(
+        recipe_id="rcp_ground01b",
+        transcript=transcript,
+        visual_analysis=visual,
+        alignment=alignment,
+    )
+    assert [ef.timestamp for ef in hydrated_recipe.steps[0].evidence_frames] == [
+        f0.timestamp_seconds,
+        f1.timestamp_seconds,
+    ]
+    assert captured_recipe_bodies[0].get("think") is False
+    assert '"evidence_frames":' not in captured_recipe_bodies[0]["messages"][1]["content"]
+
+    # 2. Fabricated confidence when source visual_confidence is None MUST still be rejected!
+    fab_conf = json.loads(json.dumps(drifted_but_cited))
+    fab_conf["steps"][0]["source_observation_ids"] = ["obs_002"]
+    fab_conf["steps"][0]["visual_confidence"] = 0.95  # obs_002 has visual_confidence=None!
+    fab_conf["steps"][0]["evidence_frame_keys"] = [f2.storage_key]
+    with pytest.raises(RecipeValidationFailedError):
+        OllamaRecipeGenerationService(
+            http_client=httpx.Client(
+                transport=httpx.MockTransport(
+                    lambda _req: httpx.Response(
+                        200,
+                        json={"done_reason": "stop", "message": {"content": json.dumps(fab_conf)}},
+                    )
+                )
+            )
+        ).generate(
+            recipe_id="rcp_ground02",
+            transcript=transcript,
+            visual_analysis=visual,
+            alignment=alignment,
+        )
+
+    # 3. Unknown/fabricated evidence_frame_key MUST still be rejected!
+    bad_fk = json.loads(json.dumps(drifted_but_cited))
+    bad_fk["steps"][0]["evidence_frame_keys"] = ["videos/vid_ground01/frames/frame_999999999.jpg"]
+    with pytest.raises(RecipeValidationFailedError):
+        OllamaRecipeGenerationService(
+            http_client=httpx.Client(
+                transport=httpx.MockTransport(
+                    lambda _req: httpx.Response(
+                        200,
+                        json={"done_reason": "stop", "message": {"content": json.dumps(bad_fk)}},
+                    )
+                )
+            )
+        ).generate(
+            recipe_id="rcp_ground03",
+            transcript=transcript,
+            visual_analysis=visual,
+            alignment=alignment,
+        )
+
+
+def test_build_evidence_prompt_payload_compacts_aligned_segments_without_losing_evidence(
+    tmp_path: Path,
+) -> None:
+    """70 aligned segments with repeated frame metadata stay compact (<48k chars) with zero dropped evidence."""
+    from app.services.recipe_generation import build_evidence_prompt_payload
+
+    now = datetime.now(UTC).isoformat()
+    storage = LocalVideoStorage(tmp_path / "media")
+    manifest = _build_manifest_with_frames(storage, tmp_path, "vid_compact01")
+    f0, f1, f2 = manifest.frames
+
+    segments = [
+        {
+            "segment_index": idx,
+            "text": f"Ab kadhai mein gajar aur doodh milakar achhe se chalayein step {idx}.",
+            "start_time": float(idx * 2),
+            "end_time": float(idx * 2 + 2),
+        }
+        for idx in range(70)
+    ]
+    transcript = TranscriptDocument(
+        video_id="vid_compact01",
+        language_code="hi-IN",
+        transcript_text=" ".join(s["text"] for s in segments),
+        is_silent=False,
+        items=[],
+        segments=segments,
+        provider="local_whisper",
+        completed_at=now,
+    )
+    observations = [
+        {
+            "observation_id": f"obs_{idx + 1:03d}",
+            "start_time": float(idx * 6),
+            "end_time": float(idx * 6 + 6),
+            "action": "stirring",
+            "description": f"Stirring grated carrot and milk in kadhai ({idx + 1}).",
+            "visible_ingredients": ["carrot", "milk"],
+            "visible_utensils": ["kadhai"],
+            "visual_confidence": 0.9,
+            "evidence_frames": [
+                {"timestamp": f0.timestamp_seconds, "frame_key": f0.storage_key},
+                {"timestamp": f1.timestamp_seconds, "frame_key": f1.storage_key},
+                {"timestamp": f2.timestamp_seconds, "frame_key": f2.storage_key},
+            ],
+        }
+        for idx in range(20)
+    ]
+    visual = VisualAnalysisDocument(
+        video_id="vid_compact01",
+        provider="ollama",
+        model_id="qwen2.5vl:3b",
+        created_at=now,
+        observations=observations,
+    )
+    alignment = DeterministicAlignmentService().align(
+        transcript=transcript,
+        visual_analysis=visual,
+    )
+    payload = build_evidence_prompt_payload(
+        transcript=transcript,
+        visual_analysis=visual,
+        alignment=alignment,
+    )
+    serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    assert len(serialized) < 48_000
+    assert len(payload["transcript_segments"]) == 70
+    assert len(payload["visual_observations"]) == 20
+    # Every aligned link retains only compact segment_index -> observation_ids mapping (no duplicated frame paths)
+    for link in payload["aligned_segments"]:
+        assert "segment_index" in link
+        assert "observation_ids" in link
+        assert "evidence_frames" not in link
+        assert "matched_observations" not in link

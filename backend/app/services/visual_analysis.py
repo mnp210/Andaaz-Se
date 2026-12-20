@@ -68,14 +68,13 @@ VISUAL_ANALYSIS_SYSTEM_PROMPT = (
     "2. List only clearly visible ingredients and utensils; never guess ingredients that cannot be visually identified.\n"
     "3. NEVER invent or guess ingredient quantities or measurements.\n"
     "4. NEVER invent events between frames; preserve uncertainty in descriptions or warnings.\n"
-    "5. Reference ONLY the exact supplied frame_key and timestamp values in evidence_frames.\n"
+    "5. Reference ONLY exact supplied frame_key values from the user message in evidence_frames. Never invent, abbreviate, or use placeholder paths.\n"
     "6. Set visual_confidence to null whenever confidence is unavailable or uncertain; never fabricate certainty.\n"
-    "7. Respond ONLY with a JSON object matching:\n"
-    '{"observations": [{"observation_id": "obs_001", "start_time": 0.0, "end_time": 2.0, '
-    '"action": "stirring", "description": "...", "visible_ingredients": ["..."], '
-    '"visible_utensils": ["..."], "visual_confidence": null, '
-    '"evidence_frames": [{"timestamp": 0.0, "frame_key": "videos/.../frames/frame_....jpg"}]}], '
-    '"warnings": ["..."]}'
+    "7. Never output literal placeholder strings like '...' in any field. If no cooking action is clearly visible in the batch, return an empty observations list and explain briefly in warnings.\n"
+    "8. Respond ONLY with a JSON object having keys 'observations' (array) and 'warnings' (array of strings). "
+    "Each observation must include: observation_id, start_time, end_time, action, description, "
+    "visible_ingredients, visible_utensils, visual_confidence, and evidence_frames "
+    "(non-empty array of objects with numeric timestamp and an exact supplied frame_key string)."
 )
 
 _MOCK_COOKING_TEMPLATES: tuple[dict[str, Any], ...] = (

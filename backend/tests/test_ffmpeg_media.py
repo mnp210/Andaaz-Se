@@ -355,13 +355,113 @@ def test_corrupted_or_out_of_bounds_media_is_rejected_permanently(
         svc.probe_video(video_file)
     assert no_vid_exc.value.error_code == "MISSING_VIDEO_STREAM"
 
-    # 3. Exceeds MAX_VIDEO_SECONDS
+    # 3. Exceeds configured MAX_VIDEO_SECONDS (custom override)
     _install_mock_ffmpeg(monkeypatch, probe_stdout=_ffprobe_json(duration="450.0"))
     short_limit_svc = FFmpegMediaService(max_video_seconds=300)
     with pytest.raises(MediaValidationError) as dur_exc:
         short_limit_svc.probe_video(video_file)
     assert dur_exc.value.error_code == "VIDEO_DURATION_EXCEEDED"
     assert dur_exc.value.retryable is False
+
+
+def test_video_duration_boundaries_for_600_second_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Default limit is 600s (10 minutes): 300s and 600s pass; >600s fails with VIDEO_DURATION_EXCEEDED."""
+    settings = Settings(_env_file=None)
+    assert settings.MAX_VIDEO_SECONDS == 600
+    assert settings.FFMPEG_TIMEOUT_SECONDS == 300
+    assert settings.MAX_VIDEO_MB == 200
+
+    video_file = tmp_path / "boundary.mp4"
+    video_file.write_bytes(SAMPLE_VIDEO_BYTES)
+    svc = FFmpegMediaService.from_settings(settings)
+
+    # 300s (5 minutes) — accepted
+    _install_mock_ffmpeg(monkeypatch, probe_stdout=_ffprobe_json(duration="300.0"))
+    meta_300 = svc.probe_video(video_file)
+    assert meta_300.duration_seconds == 300.0
+
+    # 600s (exact 10-minute boundary) — accepted and frame interval adapts to 60-frame cap
+    _install_mock_ffmpeg(monkeypatch, probe_stdout=_ffprobe_json(duration="600.0"))
+    meta_600 = svc.probe_video(video_file)
+    assert meta_600.duration_seconds == 600.0
+    assert svc.compute_effective_frame_interval(600.0) == 10.0
+
+    # >600s (600.1s and 601.0s) — permanently rejected with clear 600s / 10-minute error
+    for over_duration in ("600.1", "601.0"):
+        _install_mock_ffmpeg(monkeypatch, probe_stdout=_ffprobe_json(duration=over_duration))
+        with pytest.raises(MediaValidationError) as exc_info:
+            svc.probe_video(video_file)
+        assert exc_info.value.error_code == "VIDEO_DURATION_EXCEEDED"
+        assert exc_info.value.retryable is False
+        assert "600 seconds" in exc_info.value.public_message
+        assert "10 minutes" in exc_info.value.public_message
+
+
+def test_worker_pipeline_enforces_600_second_duration_boundary(
+    make_settings: Callable[..., Settings],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Worker accepts 600s video and permanently fails >600s video with VIDEO_DURATION_EXCEEDED."""
+    settings = make_settings(
+        STORAGE_BACKEND="local",
+        PIPELINE_MODE="media",
+        MEDIA_EXTRACTION_ENABLED=True,
+    )
+    app = create_app(settings)
+
+    # 1. Exact 600.0s video succeeds through async worker media extraction
+    _install_mock_ffmpeg(
+        monkeypatch,
+        probe_stdout=_ffprobe_json(duration="600.0"),
+        frame_timestamps=(0.0, 10.0, 20.0),
+    )
+    with TestClient(app) as client:
+        up_ok = client.post(
+            "/api/v1/videos",
+            files={"file": ("ten_min_curry.mp4", SAMPLE_VIDEO_BYTES, "video/mp4")},
+        )
+        assert up_ok.status_code == 201
+        vid_ok = up_ok.json()["video_id"]
+        proc_ok = client.post(f"/api/v1/videos/{vid_ok}/process")
+        assert proc_ok.status_code == 202
+        job_ok_id = proc_ok.json()["job_id"]
+
+        runner = build_worker_runner(settings)
+        outcome_ok = runner.run_once()
+        assert outcome_ok is not None
+        assert outcome_ok.outcome == "completed"
+
+        status_ok = client.get(f"/api/v1/jobs/{job_ok_id}").json()
+        assert status_ok["status"] == JobStatus.COMPLETED.value
+
+        # 2. 601.0s video fails permanently with VIDEO_DURATION_EXCEEDED
+        _install_mock_ffmpeg(
+            monkeypatch,
+            probe_stdout=_ffprobe_json(duration="601.0"),
+            frame_timestamps=(0.0, 10.0),
+        )
+        up_over = client.post(
+            "/api/v1/videos",
+            files={"file": ("over_ten_min.mp4", SAMPLE_VIDEO_BYTES, "video/mp4")},
+        )
+        assert up_over.status_code == 201
+        vid_over = up_over.json()["video_id"]
+        proc_over = client.post(f"/api/v1/videos/{vid_over}/process")
+        assert proc_over.status_code == 202
+        job_over_id = proc_over.json()["job_id"]
+
+        outcome_over = runner.run_once()
+        assert outcome_over is not None
+        assert outcome_over.outcome == "failed"
+
+        status_over = client.get(f"/api/v1/jobs/{job_over_id}").json()
+        assert status_over["status"] == JobStatus.FAILED.value
+        assert status_over["error"]["code"] == "VIDEO_DURATION_EXCEEDED"
+        assert "600 seconds" in status_over["error"]["message"]
+        assert "10 minutes" in status_over["error"]["message"]
 
 
 # ------------------------ missing binary, timeout, non-zero exit & cleanup ------------

@@ -2,10 +2,13 @@
 
 from functools import lru_cache
 import json
+from pathlib import Path
 from typing import Annotated, Any
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+_BACKEND_ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 
 class Settings(BaseSettings):
@@ -55,10 +58,10 @@ class Settings(BaseSettings):
 
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_VISION_MODEL: str = "qwen2.5vl:3b"
-    OLLAMA_TEXT_MODEL: str = "qwen2.5:3b"
+    OLLAMA_TEXT_MODEL: str = "qwen3:4b-instruct"
     OLLAMA_MAX_FRAMES_PER_REQUEST: Annotated[int, Field(ge=1, le=16)] = 4
     OLLAMA_MAX_IMAGE_BYTES: Annotated[int, Field(ge=1024, le=10_000_000)] = 3_500_000
-    OLLAMA_TIMEOUT_SECONDS: Annotated[int, Field(ge=5, le=600)] = 180
+    OLLAMA_TIMEOUT_SECONDS: Annotated[int, Field(ge=5, le=600)] = 480
     OLLAMA_MAX_RETRIES: Annotated[int, Field(ge=1, le=5)] = 2
     OLLAMA_KEEP_ALIVE: str = "0s"
     OLLAMA_NUM_CTX: Annotated[int, Field(ge=2048, le=32768)] = 8192
@@ -69,7 +72,7 @@ class Settings(BaseSettings):
     ALLOW_CLOUD_FALLBACK: bool = False
 
     MAX_VIDEO_MB: int = 200
-    MAX_VIDEO_SECONDS: int = 300
+    MAX_VIDEO_SECONDS: int = 600
     MEDIA_DIR: str = "./media"
     DATABASE_URL: str = "sqlite:///./andaaz_se.db"
     CORS_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
@@ -86,7 +89,7 @@ class Settings(BaseSettings):
     FFMPEG_PATH: str = "ffmpeg"
     FFPROBE_PATH: str = "ffprobe"
     FFPROBE_TIMEOUT_SECONDS: Annotated[int, Field(ge=1, le=300)] = 30
-    FFMPEG_TIMEOUT_SECONDS: Annotated[int, Field(ge=5, le=1800)] = 180
+    FFMPEG_TIMEOUT_SECONDS: Annotated[int, Field(ge=5, le=1800)] = 300
     AUDIO_SAMPLE_RATE: Annotated[int, Field(ge=8000, le=48000)] = 16000
     AUDIO_CHANNELS: Annotated[int, Field(ge=1, le=2)] = 1
     REQUIRE_AUDIO_STREAM: bool = False
@@ -96,7 +99,7 @@ class Settings(BaseSettings):
     FRAME_JPEG_QUALITY: Annotated[int, Field(ge=2, le=31)] = 3
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=_BACKEND_ENV_FILE,
         env_file_encoding="utf-8",
         extra="ignore",
     )

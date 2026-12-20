@@ -443,6 +443,49 @@ def test_abandoned_job_recovery_and_briefly_delayed_heartbeat_protection(
     assert outcome.attempt_count == 2
 
 
+def test_fresh_queued_job_is_prioritized_over_old_abandoned_retries_and_backlog(
+    make_settings: Callable[..., Settings],
+) -> None:
+    """New uploads are claimed immediately instead of stalling behind old abandoned/queued jobs."""
+    settings = make_settings()
+    container = build_service_container(settings)
+
+    # 1. Older abandoned retry (attempt_count=1, requeued)
+    _seed_video_and_queued_job(settings, video_id="vid_old_retry", job_id="job_old_retry")
+    container.job_repo.claim_next_queued_job(
+        worker_id="wrk_dead",
+        max_attempts=3,
+        now_iso="2026-12-20T10:00:00+00:00",
+    )
+    container.job_repo.recover_abandoned_jobs(
+        stale_before_iso="2026-12-20T10:05:00+00:00",
+        max_attempts=3,
+        now_iso="2026-12-20T10:06:00+00:00",
+    )
+
+    # 2. Older queued upload and newest fresh upload
+    _seed_video_and_queued_job(settings, video_id="vid_older_q", job_id="job_older_q")
+    _seed_video_and_queued_job(settings, video_id="vid_fresh_new", job_id="job_fresh_new")
+    with container.database.connection() as conn:
+        conn.execute(
+            "UPDATE jobs SET created_at = '2026-12-20T10:01:00+00:00' WHERE job_id = 'job_old_retry'"
+        )
+        conn.execute(
+            "UPDATE jobs SET created_at = '2026-12-20T10:02:00+00:00' WHERE job_id = 'job_older_q'"
+        )
+        conn.execute(
+            "UPDATE jobs SET created_at = '2026-12-20T10:10:00+00:00' WHERE job_id = 'job_fresh_new'"
+        )
+
+    first = container.job_repo.claim_next_queued_job(worker_id="wrk_1", max_attempts=3)
+    second = container.job_repo.claim_next_queued_job(worker_id="wrk_2", max_attempts=3)
+    third = container.job_repo.claim_next_queued_job(worker_id="wrk_3", max_attempts=3)
+
+    assert first is not None and first.job_id == "job_fresh_new"
+    assert second is not None and second.job_id == "job_older_q"
+    assert third is not None and third.job_id == "job_old_retry"
+
+
 def test_duplicate_recipe_prevention_on_repeated_completion_or_recovery(
     make_settings: Callable[..., Settings],
 ) -> None:

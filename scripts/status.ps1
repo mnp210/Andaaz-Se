@@ -2,7 +2,10 @@ $ErrorActionPreference = "Continue"
 
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $BackendDir = Join-Path $ProjectRoot "backend"
-$FrontendDir = Join-Path $ProjectRoot "frontend"
+$FrontendDir = Join-Path $ProjectRoot "Frontend"
+if (-not (Test-Path $FrontendDir)) {
+    $FrontendDir = Join-Path $ProjectRoot "frontend"
+}
 $StateDir = Join-Path $ProjectRoot ".andaaz-se"
 $LogsDir = Join-Path $StateDir "logs"
 $PidFile = Join-Path $StateDir "pids.json"

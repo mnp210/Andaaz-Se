@@ -162,7 +162,7 @@ def test_local_mode_starts_and_works_without_aws_credentials(
     status = client.get(f"/api/v1/jobs/{job_id}").json()
     assert status["status"] == "completed"
     recipe = client.get(f"/api/v1/recipes/{status['recipe_id']}").json()
-    assert recipe["video_url"] is None
+    assert recipe["video_url"] == f"http://testserver/api/v1/media/videos/{video_id}/video"
 
 
 def test_s3_mode_selects_s3_adapter_and_validates_configuration(

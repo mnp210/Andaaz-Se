@@ -2,9 +2,9 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
-from app.dependencies import get_recipe_service
+from app.dependencies import ServiceContainer, get_container, get_recipe_service
 from app.schemas.common import ErrorResponse
 from app.schemas.recipe import RecipeResponse
 from app.services.recipe_service import RecipeService
@@ -22,7 +22,17 @@ router = APIRouter(prefix="/recipes", tags=["recipes"])
 )
 async def get_recipe(
     recipe_id: str,
+    request: Request,
     recipe_service: Annotated[RecipeService, Depends(get_recipe_service)],
+    container: Annotated[ServiceContainer, Depends(get_container)],
 ) -> RecipeResponse:
     """Retrieve and validate a persisted structured recipe."""
-    return recipe_service.get_recipe(recipe_id)
+    local_media_base_url = (
+        f"{str(request.base_url).rstrip('/')}{container.settings.API_V1_PREFIX}"
+        if container.storage.backend_name == "local"
+        else None
+    )
+    return recipe_service.get_recipe(
+        recipe_id,
+        local_media_base_url=local_media_base_url,
+    )

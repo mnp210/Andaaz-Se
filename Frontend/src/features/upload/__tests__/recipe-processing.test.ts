@@ -4,7 +4,11 @@ import {
   RecipeProcessingController,
   type RecipeProcessingState,
 } from "@/features/upload/use-recipe-processing";
-import { validateVideoFiles } from "@/features/upload/validate-video-file";
+import {
+  MAX_VIDEO_DURATION_SECONDS,
+  validateVideoDuration,
+  validateVideoFiles,
+} from "@/features/upload/validate-video-file";
 import * as api from "@/lib/api";
 import { ApiClientError } from "@/lib/api";
 import { resetMockApiState, setMockUploadStepDelayMs } from "@/lib/mock-api";
@@ -262,6 +266,31 @@ describe("RecipeProcessingController (Stage 3 upload, polling & retry)", () => {
     }
   });
 
+  it("enforces the 600-second (10-minute) video duration boundary", () => {
+    expect(MAX_VIDEO_DURATION_SECONDS).toBe(600);
+
+    // 300s (5 minutes) — allowed
+    expect(validateVideoDuration(300)).toEqual({ ok: true });
+
+    // 600s (exact 10-minute boundary) — allowed
+    expect(validateVideoDuration(600)).toEqual({ ok: true });
+
+    // Over 600s (600.1s and 601s) — rejected with clear VIDEO_DURATION_EXCEEDED error
+    for (const overSeconds of [600.1, 601, 720]) {
+      const result = validateVideoDuration(overSeconds);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.code).toBe("VIDEO_DURATION_EXCEEDED");
+        expect(result.message).toContain("10 minutes (600 seconds)");
+      }
+    }
+
+    // Unreadable browser metadata defers to backend ffprobe validation
+    expect(validateVideoDuration(Number.NaN)).toEqual({ ok: true });
+    expect(validateVideoDuration(Number.POSITIVE_INFINITY)).toEqual({ ok: true });
+    expect(validateVideoDuration(0)).toEqual({ ok: true });
+  });
+
   it("persists active job_id across page refresh and resumes polling to recipe completion", async () => {
     const store = new Map<string, string>();
     vi.stubGlobal("window", {
@@ -330,5 +359,55 @@ describe("RecipeProcessingController (Stage 3 upload, polling & retry)", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("retries failed backend jobs using the existing video_id without re-uploading", async () => {
+    const uploadSpy = vi.spyOn(api, "uploadVideo").mockResolvedValue({
+      video_id: "vid_reuse_1",
+      filename: "dadi_gajar_halwa.mp4",
+      status: "uploaded",
+    });
+    const processSpy = vi
+      .spyOn(api, "startProcessing")
+      .mockResolvedValueOnce({
+        job_id: "job_fail_1",
+        video_id: "vid_reuse_1",
+        status: "queued",
+      })
+      .mockResolvedValueOnce({
+        job_id: "job_ok_2",
+        video_id: "vid_reuse_1",
+        status: "queued",
+      });
+    vi.spyOn(api, "getJob")
+      .mockResolvedValueOnce({
+        job_id: "job_fail_1",
+        status: "failed",
+        stage: "generating_recipe",
+        progress: 92,
+        recipe_id: null,
+        error: { code: "OLLAMA_BAD_REQUEST", message: "Context exceeded." },
+      })
+      .mockResolvedValueOnce({
+        ...jobCompletedFixture,
+        job_id: "job_ok_2",
+        status: "completed",
+        stage: "completed",
+        progress: 100,
+      });
+    vi.spyOn(api, "getRecipe").mockResolvedValue(recipeResponseFixture as Recipe);
+
+    const controller = new RecipeProcessingController(true, { pollIntervalMs: 1000 });
+    await controller.start(makeVideoFile());
+    expect(controller.getState().phase).toBe("failed");
+    expect(controller.getState().videoId).toBe("vid_reuse_1");
+    expect(uploadSpy).toHaveBeenCalledTimes(1);
+
+    await controller.retryProcessing();
+    expect(uploadSpy).toHaveBeenCalledTimes(1); // Did NOT re-upload
+    expect(processSpy).toHaveBeenCalledTimes(2);
+    expect(processSpy).toHaveBeenLastCalledWith("vid_reuse_1");
+    expect(controller.getState().phase).toBe("completed");
+    controller.destroy();
   });
 });

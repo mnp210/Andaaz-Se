@@ -43,7 +43,12 @@ class RecipeService:
         self._storage = storage
         self._expires = presigned_expires_seconds
 
-    def get_recipe(self, recipe_id: str) -> RecipeResponse:
+    def get_recipe(
+        self,
+        recipe_id: str,
+        *,
+        local_media_base_url: str | None = None,
+    ) -> RecipeResponse:
         """Return a schema-validated public recipe or raise RecipeNotFoundError."""
         record = self._recipe_repo.get_record_by_id(recipe_id)
         if record is None:
@@ -52,25 +57,42 @@ class RecipeService:
         persisted = PersistedRecipe.model_validate(record.recipe.model_dump(mode="python"))
 
         video: VideoRecord | None = None
+        use_local_media = (
+            self._storage is not None
+            and self._video_repo is not None
+            and self._storage.backend_name == "local"
+            and bool(local_media_base_url)
+        )
         can_sign = (
             self._storage is not None
             and self._video_repo is not None
             and self._storage.supports_presigned_urls
         )
-        if can_sign:
+        if can_sign or use_local_media:
             assert self._video_repo is not None and self._storage is not None
             candidate = self._video_repo.get_by_id(record.video_id)
             if candidate is not None and candidate.storage_backend == self._storage.backend_name:
                 video = candidate
 
-        return self._to_public_response(persisted, video)
+        return self._to_public_response(
+            persisted,
+            video,
+            local_media_base_url=local_media_base_url.rstrip("/") if local_media_base_url else None,
+        )
 
-    def _asset_url(self, storage_key: str) -> str | None:
-        """Presigned URL for an existing asset, or None when unavailable or on any storage error."""
+    def _asset_url(
+        self,
+        storage_key: str,
+        *,
+        local_url: str | None = None,
+    ) -> str | None:
+        """Return a real presigned URL (S3) or validated local media API URL when the asset exists."""
         assert self._storage is not None
         try:
             if not self._storage.exists(storage_key):
                 return None
+            if self._storage.backend_name == "local":
+                return local_url
             url = self._storage.generate_presigned_url(storage_key, expires_in=self._expires)
             return url.strip() if isinstance(url, str) and url.strip() else None
         except StorageError:
@@ -80,8 +102,19 @@ class RecipeService:
         self,
         persisted: PersistedRecipe,
         video: VideoRecord | None,
+        *,
+        local_media_base_url: str | None = None,
     ) -> RecipeResponse:
-        video_url = self._asset_url(video.storage_key) if video is not None else None
+        video_local_url = (
+            f"{local_media_base_url}/media/videos/{video.video_id}/video"
+            if video is not None and local_media_base_url
+            else None
+        )
+        video_url = (
+            self._asset_url(video.storage_key, local_url=video_local_url)
+            if video is not None
+            else None
+        )
 
         public_steps: list[RecipeStep] = []
         omitted_any_frame = False
@@ -91,12 +124,18 @@ class RecipeService:
             for frame in step.evidence_frames:
                 url: str | None = None
                 if video is not None:
+                    frame_id = frame_id_for_timestamp(frame.timestamp)
                     try:
-                        key = frame_key(video.video_id, frame_id_for_timestamp(frame.timestamp))
+                        key = frame_key(video.video_id, frame_id)
                     except InvalidStorageKeyError:
                         key = None
                     if key is not None:
-                        url = self._asset_url(key)
+                        frame_local_url = (
+                            f"{local_media_base_url}/media/videos/{video.video_id}/frames/{frame_id}.jpg"
+                            if local_media_base_url
+                            else None
+                        )
+                        url = self._asset_url(key, local_url=frame_local_url)
 
                 if url is not None:
                     public_frames.append(EvidenceFrame(timestamp=frame.timestamp, image_url=url))
