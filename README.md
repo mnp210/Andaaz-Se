@@ -8,6 +8,14 @@ were never measured.
 
 ---
 
+## Project Demo
+
+[![Andaaz Se demo video thumbnail](https://i.ytimg.com/vi/Vl9sYHAJHTU/hqdefault.jpg)](https://youtu.be/Vl9sYHAJHTU)
+
+**[Watch the Andaaz Se Demo on YouTube](https://youtu.be/Vl9sYHAJHTU)**
+
+---
+
 ## The problem
 
 Most Indian home cooking is not written down. It is passed on as *"thoda sa tel"*, *"andaaz se
@@ -621,7 +629,8 @@ cd backend
   model approval are pending. Do not expect cloud processing to work out of the box.
 - **Presigned URLs expire** (`PRESIGNED_URL_EXPIRES_SECONDS`, default 900 s); reload the recipe to
   get new URLs.
-- **Real screenshots/demo** are not yet part of the repository.
+- **Screenshots in this README come from demo mode**; the full project demo is the YouTube video
+  linked in [Project Demo](#project-demo).
 - **Python 3.11.9** is the version actually verified for the backend suite; older docs mention
   3.12 in places.
 
