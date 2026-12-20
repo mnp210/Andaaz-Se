@@ -385,6 +385,11 @@ For a fully deterministic offline fixture without any model, use
 `TRANSCRIPTION_PROVIDER=mock`, `VISUAL_ANALYSIS_PROVIDER=mock`,
 `RECIPE_GENERATION_PROVIDER=mock` (these are the `.env.example` defaults).
 
+Note on `MEDIA_EXTRACTION_ENABLED=false`: it is consistent with `PIPELINE_MODE=standard`.
+The worker enables FFmpeg/ffprobe extraction automatically in `standard` and `media` modes
+(`backend/app/worker/pipeline.py`: `media_extraction_enabled or pipeline_mode in {"media", "standard"}`).
+`MEDIA_EXTRACTION_ENABLED=true` only adds FFmpeg extraction to `mock`/`worker` mode.
+
 Start the API and the worker in two terminals (from `backend/`):
 
 ```powershell

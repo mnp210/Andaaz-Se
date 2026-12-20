@@ -416,7 +416,7 @@ AWS Budgets is a global billing feature and its CLI endpoint commonly requires `
 - [ ] S3 bucket exists in that Region, or create a **dedicated private test bucket** only after owner approval. After creation, apply Block Public Access, BucketOwnerEnforced, SSE-S3, and TLS-only policy, and verify with the §9.1 commands.
 - [ ] IAM principal used by the API and worker has the runtime permissions in §10.1.
 - [ ] Bedrock Nova Lite access/inference profile confirmed in `ap-southeast-2`; `D-008` model decision recorded/approved by owner.
-- [ ] **FFmpeg and ffprobe installed and verified** (currently missing on this host). One option:
+- [ ] **FFmpeg and ffprobe installed and verified.** One option:
   ```powershell
   winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements
   ```
@@ -698,6 +698,13 @@ $VideoId = "REPLACE_WITH_TEST_VIDEO_ID"
 - Provision the private S3 bucket (if not existing) only with owner approval, then run the single controlled paid test in §11 and review costs/evidence.
 
 ### 13.4 Requires implementation / cleanup (not blocking auth handover)
+
+> **Update (publication pass, 2026-12-20):** this list is a snapshot from the earlier read-only
+> audit. Since then: FFmpeg/ffprobe 9.1 are installed on the dev machine (backend suite runs with
+> 145 passed, 0 skipped); `docs/AWS_SETUP.md` now has a status banner and corrected §14 flags and
+> rollback values; the duplicate `ORCHESTRATION_PROVIDER` line in `backend/.env.example` is removed;
+> the root `README.md` is rewritten and documents Python 3.11+. AWS integration itself is still
+> unverified live, and `D-008` is still Proposed.
 
 - **FFmpeg/ffprobe missing on this host:** real media extraction / `PIPELINE_MODE=standard` fails until installed/configured. Backend test suite has 1 skip because of this.
 - **Documentation/config inconsistencies found (not modified during read-only readiness pass):**
