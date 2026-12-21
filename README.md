@@ -170,7 +170,7 @@ pipeline were produced by the synthetic test clip, which is intentionally exclud
 
 | Landing and upload | Recipe view |
 |---|---|
-| ![Landing page with a selected recording](Frontend/docs/stage-5-qa/Homepage.png) | ![Recipe view with warnings, video player and timed steps](Frontend/docs/stage-5-qa/recipe page.png) |
+| ![Landing page with a selected recording](Frontend/docs/stage-5-qa/Homepage.png) | ![Recipe view with warnings, video player and timed steps](Frontend/docs/stage-5-qa/recipepage.png) |
 
 ---
 
